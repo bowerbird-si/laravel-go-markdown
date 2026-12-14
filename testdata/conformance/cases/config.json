@@ -1,0 +1,216 @@
+{
+  "cases": [
+    {
+      "id": "nest-quote",
+      "fn": "convert",
+      "input": "> > nested\n> > again\n>\n> outer",
+      "config": {
+        "max_nesting_level": 1
+      },
+      "passes": 1
+    },
+    {
+      "id": "nest-list",
+      "fn": "convert",
+      "input": "- outer\n  - nested\n    - deepest\n- end",
+      "config": {
+        "max_nesting_level": 2
+      },
+      "passes": 1
+    },
+    {
+      "id": "nest-mixed",
+      "fn": "convert",
+      "input": "> - item\n>   - nested\n> - next",
+      "config": {
+        "max_nesting_level": 2
+      },
+      "passes": 1
+    },
+    {
+      "id": "disabled-asterisk",
+      "fn": "convert",
+      "input": "*em* **strong** _em_ __strong__",
+      "config": {
+        "commonmark": {
+          "use_asterisk": false
+        }
+      },
+      "passes": 1
+    },
+    {
+      "id": "disabled-underscore",
+      "fn": "convert",
+      "input": "*em* **strong** _em_ __strong__",
+      "config": {
+        "commonmark": {
+          "use_underscore": false
+        }
+      },
+      "passes": 1
+    },
+    {
+      "id": "disabled-em",
+      "fn": "convert",
+      "input": "*em* **strong** _em_ __strong__",
+      "config": {
+        "commonmark": {
+          "enable_em": false
+        }
+      },
+      "passes": 1
+    },
+    {
+      "id": "disabled-strong",
+      "fn": "convert",
+      "input": "*em* **strong** _em_ __strong__",
+      "config": {
+        "commonmark": {
+          "enable_strong": false
+        }
+      },
+      "passes": 1
+    },
+    {
+      "id": "disabled-strong-mixed",
+      "fn": "convert",
+      "input": "***x***",
+      "config": {
+        "commonmark": {
+          "enable_strong": false
+        }
+      },
+      "passes": 1
+    },
+    {
+      "id": "list-markers",
+      "fn": "convert",
+      "input": "- dash\n\n+ plus\n\n* star",
+      "config": {
+        "commonmark": {
+          "unordered_list_markers": [
+            "+"
+          ]
+        }
+      },
+      "passes": 1
+    },
+    {
+      "id": "custom-list-marker",
+      "fn": "convert",
+      "input": "~ item\n~ next",
+      "config": {
+        "commonmark": {
+          "unordered_list_markers": [
+            "~"
+          ]
+        }
+      },
+      "passes": 1
+    },
+    {
+      "id": "nest-zero-heading",
+      "fn": "convert",
+      "input": "# Title",
+      "config": {
+        "max_nesting_level": 0
+      },
+      "passes": 1
+    },
+    {
+      "id": "nest-non-container-in-quote",
+      "fn": "convert",
+      "input": "> # Title",
+      "config": {
+        "max_nesting_level": 1
+      },
+      "passes": 1
+    },
+    {
+      "id": "default-nesting-disabled-bullets",
+      "fn": "convert",
+      "input": "- first\n  - second\n    - third",
+      "config": {
+        "commonmark": {
+          "unordered_list_markers": [
+            "+"
+          ]
+        }
+      },
+      "passes": 1
+    },
+    {
+      "id": "delimiter-budget-at-limit",
+      "fn": "convert",
+      "input": "***a***",
+      "config": {
+        "max_delimiters_per_line": 6
+      },
+      "passes": 1
+    },
+    {
+      "id": "delimiter-budget-exceeded",
+      "fn": "convert",
+      "input": "*a* **b** *c*",
+      "config": {
+        "max_delimiters_per_line": 5
+      },
+      "passes": 1
+    },
+    {
+      "id": "table-autocompletion-budget",
+      "fn": "convert",
+      "input": "| a | b | c |\n| - | - | - |\n| first | |\n| second |\n| third | ok | ok |",
+      "config": {
+        "table": {
+          "max_autocompleted_cells": 1
+        }
+      },
+      "passes": 1
+    },
+    {
+      "id": "nest-zero-setext-and-rule",
+      "fn": "convert",
+      "input": "Title\n===\n\n---",
+      "config": {
+        "max_nesting_level": 0
+      },
+      "passes": 1
+    },
+    {
+      "id": "table-autocompletion-budget-zero",
+      "fn": "convert",
+      "input": "| a | b | c |\n| - | - | - |\n| first | | explicit |\n| omitted | |\n\n| d | e |\n| - | - |\n| second | valid |",
+      "config": {
+        "table": {
+          "max_autocompleted_cells": 0
+        }
+      },
+      "passes": 1
+    },
+    {
+      "id": "disabled-parent-enabled-child-list",
+      "fn": "convert",
+      "input": "- first\n  + second",
+      "config": {
+        "commonmark": {
+          "unordered_list_markers": [
+            "+"
+          ]
+        }
+      },
+      "passes": 1
+    },
+    {
+      "id": "table-adjacent-pipes-zero-budget",
+      "fn": "convert",
+      "input": "| a | b | c |\n| - | - | - |\n|left||right|\n|left||\n\n| d | e |\n| - | - |\n|||\n||",
+      "config": {
+        "table": {
+          "max_autocompleted_cells": 0
+        }
+      },
+      "passes": 1
+    }
+  ]
+}
