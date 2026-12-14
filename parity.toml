@@ -39,6 +39,7 @@ tests = [
   "contracts_test.go::TestMissingCoreExtension",
   "contracts_test.go::TestReferenceExpansionBudget",
   "contracts_test.go::TestRenderedOutputBudget",
+  "contracts_test.go::TestSnapshotDecodedByteBudget",
 ]
 
 [[ability]]
@@ -111,8 +112,9 @@ tests = [
 [[ability]]
 id = "config.max-nesting-level"
 upstream = "max_nesting_level suppresses block starts at the configured depth, separate from hard resource caps"
-status = "covered"
+status = "diverged"
 core = true
+reason = "Soft nesting suppresses block starts including pipe tables and footnote definitions at the configured depth (including 0); suppressed footnote definitions stay paragraph text in Go instead of being consumed silently as in PHP."
 tests = [
   "testdata/conformance/cases/config.json#nest-quote",
   "testdata/conformance/cases/config.json#nest-list",
@@ -139,8 +141,9 @@ tests = [
 [[ability]]
 id = "config.table-autocompletion-budget"
 upstream = "table.max_autocompleted_cells stops rendering rows once the table exceeds its budget for missing cells"
-status = "covered"
+status = "diverged"
 core = false
+reason = "Header and body deficits are charged before missing cells are allocated; padded headers at non-zero budgets and zero-cell pipe rows (||) follow Goldmark's table parser rather than PHP's fallback to paragraph text or empty-cell rendering."
 tests = [
   "testdata/conformance/cases/config.json#table-autocompletion-budget",
   "testdata/conformance/cases/config.json#table-autocompletion-budget-zero",
@@ -211,7 +214,7 @@ id = "extensions.inline-footnote"
 upstream = "FootnoteExtension converts anonymous inline footnotes"
 status = "diverged"
 core = false
-reason = "Anonymous inline footnotes match single-line and multi-line PHP rendering while keeping escaped closing brackets (\\]) as literal text until the next unescaped bracket; League closes at the first closing bracket."
+reason = "Anonymous inline footnotes support single-line and multi-line bodies while keeping escaped closing brackets (\\]) as literal text and balancing nested brackets ([...]); League closes at the first closing bracket."
 tests = [
   "testdata/conformance/cases/extensions.json#inline-footnotes",
   "contracts_test.go::TestMultilineAndEscapedInlineFootnotes",

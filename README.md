@@ -48,7 +48,7 @@ Follows [graham-campbell/markdown](https://github.com/GrahamCampbell/Laravel-Mar
 
 | Parity level | Abilities | Covered | Diverged | Planned | PHP fixtures | Last verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| full | 26 | 16 | 10 | 0 | 70 | 2026-12-14 |
+| full | 26 | 14 | 12 | 0 | 70 | 2026-12-14 |
 
 Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/laravel-go-markdown/blob/main/parity.toml), with the tests that cover it or the reason it differs.
 <!-- /kit:parity -->
@@ -59,7 +59,9 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 - With unsafe links disabled, Go also blocks obfuscated schemes obscured by encoded leading spaces or embedded ASCII control characters.
 - A finite `MaxDelimitersPerLine` budget rejects over-budget source lines with `ErrDelimiterLimitExceeded` before parsing instead of leaving surplus delimiters literal.
 - Custom unordered list markers accept ASCII punctuation (not alphanumeric runes), and disabled emphasis on longer mixed runs (such as `***x***` with `EnableEm: false`) stays literal rather than splitting into `*<strong>x</strong>*`.
-- Anonymous inline footnotes (`^[...]`) keep escaped closing brackets (`\]`) as literal text until the next unescaped `]`; League closes at the first `]`.
+- Soft nesting (`MaxNestingLevel`) suppresses block starts including pipe tables and footnote definitions at the configured depth; suppressed `[^id]: ...` lines stay paragraph text instead of being consumed silently.
+- Table autocompletion charges header and body deficits before allocating missing cells; padded headers at non-zero budgets and zero-cell pipe rows (`||`) follow Goldmark's table parser rather than PHP's paragraph fallback or empty-cell rendering.
+- Anonymous inline footnotes (`^[...]`) keep escaped closing brackets (`\]`) as literal text and balance nested `[...]` brackets; League closes at the first `]`.
 - `go.laravel.com` v0.3.0 has no custom-suffix view-engine hook on `view.Render`. Plain `.md` views render through `laravelmarkdown.CommonMarkCompiler` or `blademarkdown.View` instead of `view.Render`.
 - In Goblade templates, use `{{ markdown(text) }}` for inline expressions and `@markdown ... @endmarkdown` for blocks. Place `@parent` outside `@markdown ... @endmarkdown` to inherit a parent section.
 - Laravel for Go does not execute `.md.php` templates or provide PHP Artisan config publishing and Lumen integration; `.md`, `.md.blade.html`, and `.md.blade.php` views are supported natively.
@@ -77,7 +79,7 @@ See the [guide](docs/index.md) for installing, configuring `MARKDOWN_*` environm
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-55 tests · 70 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
+56 tests · 70 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

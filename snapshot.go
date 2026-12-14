@@ -22,6 +22,12 @@ func (b *snapshotBudget) charge(size int) {
 	b.remaining -= size
 }
 
+func (b *snapshotBudget) chargeDelta(before, after int) {
+	if after > before {
+		b.charge(after - before)
+	}
+}
+
 func (b *snapshotBudget) chargeSegment(segment text.Segment, source []byte) {
 	b.charge(segment.Len())
 	if segment.ForceNewline && segment.Stop > segment.Start && source[segment.Stop-1] != '\n' {
@@ -155,7 +161,9 @@ func (b *snapshotBudget) node(raw ast.Node, source []byte) *Node {
 		if n.Info != nil {
 			info := strings.Fields(string(b.segment(n.Info.Segment, source)))
 			if len(info) != 0 {
-				node.title = decodeMarkdown(info[0])
+				decoded := decodeMarkdown(info[0])
+				b.chargeDelta(len(info[0]), len(decoded))
+				node.title = decoded
 			}
 		}
 	case *ast.HTMLBlock:
@@ -171,14 +179,18 @@ func (b *snapshotBudget) node(raw ast.Node, source []byte) *Node {
 		node.kind = NodeText
 		node.literal = string(b.segment(n.Segment, source))
 		if !n.IsRaw() {
+			before := len(node.literal)
 			node.literal = decodeMarkdown(node.literal)
+			b.chargeDelta(before, len(node.literal))
 		}
 		node.literal = b.clean(node.literal)
 	case *ast.String:
 		b.charge(len(n.Value))
 		node.kind, node.literal = NodeText, string(n.Value)
 		if !n.IsRaw() {
+			before := len(node.literal)
 			node.literal = decodeMarkdown(node.literal)
+			b.chargeDelta(before, len(node.literal))
 		}
 		node.literal = b.clean(node.literal)
 	case *ast.CodeSpan:
@@ -241,7 +253,10 @@ func (b *snapshotBudget) node(raw ast.Node, source []byte) *Node {
 	case *extast.Footnote:
 		node.kind, node.noteNumber = NodeFootnote, n.Index
 		b.charge(len(n.Ref))
-		node.noteLabel = strings.ToLower(b.clean(string(n.Ref)))
+		cleaned := b.clean(string(n.Ref))
+		lowered := strings.ToLower(cleaned)
+		b.chargeDelta(len(cleaned), len(lowered))
+		node.noteLabel = lowered
 	case *inlineFootnote:
 		b.charge(len(n.literal))
 		node.kind, node.literal = NodeFootnoteReference, b.clean(n.literal)
@@ -263,9 +278,13 @@ func (b *snapshotBudget) setLink(n *Node, destination, title []byte) {
 	b.charge(len(title))
 	raw := string(destination)
 	decoded := decodeMarkdown(raw)
+	b.chargeDelta(len(raw), len(decoded))
 	n.unsafe = unsafeLink(decoded) || unsafeLink(decodeEntitiesForURL(raw))
 	n.destination = b.clean(decoded)
-	n.title = b.clean(decodeMarkdown(string(title)))
+	rawTitle := string(title)
+	decodedTitle := decodeMarkdown(rawTitle)
+	b.chargeDelta(len(rawTitle), len(decodedTitle))
+	n.title = b.clean(decodedTitle)
 }
 
 func (b *snapshotBudget) attachFootnotes(root *Node, named map[int]*Node, refs []*Node, limit int) error {

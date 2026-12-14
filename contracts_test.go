@@ -429,3 +429,35 @@ func TestMultilineAndEscapedInlineFootnotes(t *testing.T) {
 		}
 	}
 }
+
+func TestSnapshotDecodedByteBudget(t *testing.T) {
+	// &nGt; is 5 source bytes and decodes to 6 UTF-8 bytes ("\u226b\u20d2").
+	// Test c.parse() directly so the HTML renderer cannot mask snapshot overruns.
+	cases := []struct {
+		name  string
+		input string
+		limit int
+	}{
+		{"text-entity", "&nGt;", 5},
+		{"link-destination-entity", "[x](&nGt;)", 6},
+		{"link-title-entity", `[x](/a "&nGt;")`, 8},
+		{"code-info-entity", "```&nGt;\n```\n", 5},
+		// U+023A (2 UTF-8 bytes) lowercases to U+2C65 (3 UTF-8 bytes).
+		{"footnote-label-lowercase", "A[^Ⱥ]\n\n[^Ⱥ]: x", 3},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := DefaultConfig()
+			cfg.MaxOutputBytes = tc.limit
+			c := configured(t, NewEnvironment(cfg).AddExtension(ExtensionFootnote))
+			if _, err := c.parse(tc.input); !errors.Is(err, ErrOutputTooLarge) {
+				t.Fatalf("parse(%q) with limit %d: got %v, want ErrOutputTooLarge", tc.input, tc.limit, err)
+			}
+			cfg.MaxOutputBytes = tc.limit + 2
+			c = configured(t, NewEnvironment(cfg).AddExtension(ExtensionFootnote))
+			if _, err := c.parse(tc.input); err != nil {
+				t.Fatalf("parse(%q) with headroom %d: got unexpected error %v", tc.input, cfg.MaxOutputBytes, err)
+			}
+		})
+	}
+}
