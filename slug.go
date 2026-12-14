@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+	"unicode/utf8"
 )
 
 type slugHistory map[string]int
@@ -43,11 +44,19 @@ func (s *SlugNormalizer) Normalize(text string, cfg SlugNormalizerConfig) string
 
 func (s *SlugNormalizer) inDocument(text string, cfg SlugNormalizerConfig, document slugHistory) string {
 	var result strings.Builder
-	var inSpace bool
+	var inSpace, precededByCased bool
 	count := 0
-	for _, r := range strings.Trim(cfg.Prefix+text, phpTrim) {
+	value := strings.Trim(cfg.Prefix+text, phpTrim)
+	for i, r := range value {
 		if cfg.MaxLength > 0 && count >= cfg.MaxLength {
 			break
+		}
+		lower := unicode.ToLower(r)
+		if r == 'Σ' && precededByCased && !followedByCased(value[i+utf8.RuneLen(r):]) {
+			lower = 'ς'
+		}
+		if !caseIgnorable(r) {
+			precededByCased = isCased(r)
 		}
 		if unicode.IsSpace(r) {
 			if !inSpace {
@@ -59,8 +68,12 @@ func (s *SlugNormalizer) inDocument(text string, cfg SlugNormalizerConfig, docum
 		}
 		inSpace = false
 		if unicode.In(r, unicode.L, unicode.Nd, unicode.Nl, unicode.M) || r == '-' {
-			result.WriteRune(unicode.ToLower(r))
+			result.WriteRune(lower)
 			count++
+			if r == 'İ' && (cfg.MaxLength == 0 || count < cfg.MaxLength) {
+				result.WriteRune('\u0307')
+				count++
+			}
 		}
 	}
 	slug := result.String()
@@ -77,4 +90,28 @@ func (s *SlugNormalizer) inDocument(text string, cfg SlugNormalizerConfig, docum
 	default:
 		return document.claim(slug, cfg.Reserved)
 	}
+}
+
+func isCased(r rune) bool {
+	return unicode.In(r, unicode.Lu, unicode.Ll, unicode.Lt, unicode.Other_Uppercase, unicode.Other_Lowercase)
+}
+
+func caseIgnorable(r rune) bool {
+	// Case_Ignorable is these general categories plus the Word_Break
+	// classes MidLetter, MidNumLet and Single_Quote.
+	switch r {
+	case '\'', '.', ':', '\u00b7', '\u0387', '\u055f', '\u05f4', '\u2018', '\u2019',
+		'\u2024', '\u2027', '\ufe13', '\ufe52', '\ufe55', '\uff07', '\uff0e', '\uff1a':
+		return true
+	}
+	return unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf, unicode.Lm, unicode.Sk)
+}
+
+func followedByCased(value string) bool {
+	for _, r := range value {
+		if !caseIgnorable(r) {
+			return isCased(r)
+		}
+	}
+	return false
 }

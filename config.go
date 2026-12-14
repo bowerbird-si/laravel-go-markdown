@@ -10,8 +10,11 @@ import (
 	"strings"
 )
 
-// Unlimited disables a finite nesting or delimiter budget in League configuration.
+// Unlimited disables a finite nesting, delimiter, or output budget.
 const Unlimited = math.MaxInt
+
+// DefaultMaxOutputBytes is the Go expansion and HTML output limit used by DefaultConfig.
+const DefaultMaxOutputBytes = 10 << 20
 
 // HTMLInput is League's html_input setting. Use HTMLStrip for untrusted input.
 type HTMLInput string
@@ -305,6 +308,8 @@ type Config struct {
 	MaxParseDepth int `json:"max_parse_depth"`
 	// MaxInputBytes limits input bytes, with zero allowing any size.
 	MaxInputBytes int `json:"max_input_bytes"`
+	// MaxOutputBytes limits both AST expansion and rendered HTML. Use Unlimited to disable it.
+	MaxOutputBytes int `json:"max_output_bytes"`
 	// SlugNormalizer configures heading slug normalization.
 	SlugNormalizer SlugNormalizerConfig `json:"slug_normalizer"`
 	// HeadingPermalink configures heading anchors.
@@ -357,6 +362,7 @@ func DefaultConfig() Config {
 		},
 		HTMLInput:       HTMLStrip,
 		MaxNestingLevel: Unlimited, MaxDelimitersPerLine: Unlimited, MaxParseDepth: 256,
+		MaxOutputBytes: DefaultMaxOutputBytes,
 		SlugNormalizer: SlugNormalizerConfig{MaxLength: 255, Unique: SlugUniqueDocument},
 		HeadingPermalink: HeadingPermalinkConfig{
 			Insert: PermalinkBefore, IDPrefix: "content", FragmentPrefix: "content",
@@ -380,6 +386,8 @@ func (c Config) Validate() error {
 	switch {
 	case c.MaxInputBytes < 0:
 		return configError("max_input_bytes must be non-negative")
+	case c.MaxOutputBytes < 0:
+		return configError("max_output_bytes must be non-negative")
 	case c.MaxNestingLevel < 0:
 		return configError("max_nesting_level must be non-negative")
 	case c.MaxDelimitersPerLine < 0:

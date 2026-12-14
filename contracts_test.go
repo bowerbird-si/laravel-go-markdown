@@ -6,6 +6,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/parser"
+	"github.com/yuin/goldmark/text"
+	"github.com/yuin/goldmark/util"
 )
 
 func TestDepthAndInputLimits(t *testing.T) {
@@ -198,6 +203,7 @@ func TestCustomRendererRecursion(t *testing.T) {
 func TestConfigValidation(t *testing.T) {
 	for _, edit := range []func(*Config){
 		func(c *Config) { c.MaxInputBytes = -1 },
+		func(c *Config) { c.MaxOutputBytes = -1 },
 		func(c *Config) { c.MaxParseDepth = 0 },
 		func(c *Config) { c.MaxNestingLevel = -1 },
 		func(c *Config) { c.MaxDelimitersPerLine = -1 },
@@ -236,4 +242,190 @@ func TestTagFilterConfiguration(t *testing.T) {
 	cfg.DisallowedRawHTML.DisallowedTags = []string{"My-Tag"}
 	c := configured(t, NewEnvironment(cfg).AddExtension(ExtensionDisallowedRawHTML))
 	assertHTML(t, c, "x <MY-tag /> <script>x</script>", "<p>x &lt;MY-tag /> <script>x</script></p>\n")
+}
+
+func TestReferenceExpansionBudget(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		limit      int
+		urlBytes   int
+		references int
+	}{
+		{"configured", 4096, 1024, 400},
+		{"default", DefaultMaxOutputBytes, 10 << 10, 1200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := DefaultConfig()
+			if tc.name == "configured" {
+				cfg.MaxOutputBytes = tc.limit
+			}
+			cfg.MaxInputBytes = 32 << 10
+			c := configured(t, NewEnvironment(cfg))
+			input := strings.Repeat("[x][r] ", tc.references) + "\n\n[r]: https://example.test/" + strings.Repeat("x", tc.urlBytes)
+			if _, err := c.parse(input); !errors.Is(err, ErrOutputTooLarge) {
+				t.Fatalf("snapshot: got %v, want output limit error", err)
+			}
+			if result, err := c.Convert(input); result != nil || !errors.Is(err, ErrOutputTooLarge) {
+				t.Fatalf("conversion: got result=%t, err=%v", result != nil, err)
+			}
+		})
+	}
+}
+
+func TestRenderedOutputBudget(t *testing.T) {
+	for _, tc := range []struct {
+		name, input, want string
+		configure         func(*Environment)
+	}{
+		{"escaped text", "a & b", "<p>a &amp; b</p>\n", nil},
+		{"escaped URL", "[a](<https://example.test/é?a=1&b=2>)", "<p><a href=\"https://example.test/%C3%A9?a=1&amp;b=2\">a</a></p>\n", nil},
+		{"custom siblings", "a *b* c", "<p>abcdefghij<em>abcdefghij</em>abcdefghij</p>\n", func(env *Environment) {
+			env.AddRenderer(NodeText, fixed("abcdefghij"), 1)
+		}},
+		{"delegated", "a & b", "<p>a &amp; b</p>\n", func(env *Environment) {
+			env.AddRenderer(NodeParagraph, NodeRendererFunc(func(node *Node, ctx *RenderContext) (string, bool, error) {
+				html, err := ctx.RenderDefault(node)
+				return html, true, err
+			}), 1)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := DefaultConfig()
+			for _, limit := range []int{len(tc.want), len(tc.want) - 1, len(tc.want) - 2, Unlimited} {
+				cfg.MaxOutputBytes = limit
+				env := NewEnvironment(cfg)
+				if tc.configure != nil {
+					tc.configure(env)
+				}
+				c := configured(t, env)
+				if limit >= len(tc.want) {
+					assertHTML(t, c, tc.input, tc.want)
+				} else if out, err := c.Convert(tc.input); out != nil || !errors.Is(err, ErrOutputTooLarge) {
+					t.Fatalf("limit %d: got result=%t, err=%v", limit, out != nil, err)
+				}
+			}
+		})
+	}
+	cfg := DefaultConfig()
+	cfg.MaxOutputBytes = 0
+	c := configured(t, NewEnvironment(cfg))
+	assertHTML(t, c, "", "")
+	if _, err := c.Convert("---"); !errors.Is(err, ErrOutputTooLarge) {
+		t.Fatalf("zero-byte budget: %v", err)
+	}
+}
+
+func TestTableAutocompletionDeficits(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.Table.MaxAutocompletedCells = 0
+	c := configured(t, NewEnvironment(cfg))
+	assertHTML(t, c, "| a |\n| - | - |", "<p>| a |\n| - | - |</p>\n")
+	assertHTML(t, c, "|||\n| - | - |", "<p>|||\n| - | - |</p>\n")
+	header := "<table>\n<thead>\n<tr>\n<th>a</th>\n<th>b</th>\n</tr>\n</thead>"
+	input := "| a | b |\n| - | - |\n||\n| later | row |"
+	assertHTML(t, c, input, header+"\n</table>\n")
+	cfg.Table.MaxAutocompletedCells = 1
+	c = configured(t, NewEnvironment(cfg))
+	assertHTML(t, c, input, header+"\n</table>\n")
+	assertHTML(t, c, "| a |\n| - | - |\n| b |", strings.Replace(header, "<th>b</th>", "<th></th>", 1)+"\n</table>\n")
+	cfg.Table.MaxAutocompletedCells = 2
+	c = configured(t, NewEnvironment(cfg))
+	assertHTML(t, c, input, header+"\n<tbody>\n<tr>\n<td></td>\n<td></td>\n</tr>\n<tr>\n<td>later</td>\n<td>row</td>\n</tr>\n</tbody>\n</table>\n")
+}
+
+type observeTablePipes func([]escapedPipeCell)
+
+func (observe observeTablePipes) Transform(_ *ast.Document, _ text.Reader, pc parser.Context) {
+	cells, _ := pc.Get(escapedPipeCellsKey).([]escapedPipeCell)
+	observe(cells)
+}
+
+func TestTableEscapedPipeLinearWork(t *testing.T) {
+	const rows = 1000
+	c := configured(t, NewDefaultEnvironment())
+	c.parser.AddOptions(parser.WithASTTransformers(util.Prioritized(observeTablePipes(func(cells []escapedPipeCell) {
+		if len(cells) != rows {
+			t.Fatalf("got %d indexed cells, want %d", len(cells), rows)
+		}
+		// Each code-span lookup searches only this cell's two pipe offsets.
+		for _, cell := range cells {
+			if len(cell.positions) != 2 || cell.positions[0] >= cell.positions[1] {
+				t.Fatalf("unexpected cell positions: %v", cell.positions)
+			}
+		}
+	}), -1)))
+	assertHTML(t, c,
+		"| a | b |\n| - | - |\n"+strings.Repeat("| `x\\|y` `z\\|w` | second |\n", rows),
+		"<table>\n<thead>\n<tr>\n<th>a</th>\n<th>b</th>\n</tr>\n</thead>\n<tbody>\n"+
+			strings.Repeat("<tr>\n<td><code>x|y</code> <code>z|w</code></td>\n<td>second</td>\n</tr>\n", rows)+
+			"</tbody>\n</table>\n")
+}
+
+func TestFootnoteLinearLookup(t *testing.T) {
+	const count = 500
+	var input strings.Builder
+	for i := count; i > 0; i-- {
+		fmt.Fprintf(&input, "[^note-%d] ", i)
+	}
+	fmt.Fprintf(&input, "[^note-%d]\n", count)
+	for i := 1; i <= count; i++ {
+		fmt.Fprintf(&input, "\n[^note-%d]: definition %d\n", i, i)
+	}
+	c := configured(t, NewDefaultEnvironment().AddExtension(ExtensionFootnote))
+	result, err := c.Convert(input.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocks := result.Document().Blocks()
+	if len(blocks) != count+1 {
+		t.Fatalf("got %d blocks, want %d", len(blocks), count+1)
+	}
+	for i, note := range blocks[1:] {
+		want := fmt.Sprintf("definition %d", count-i)
+		if note.Kind() != NodeFootnote || note.Text() != want {
+			t.Fatalf("footnote %d: got %q, want %q", i+1, note.Text(), want)
+		}
+	}
+	if !strings.Contains(result.Content(), `href="#fnref:note-500__2"`) {
+		t.Fatal("missing repeated reference backlink")
+	}
+}
+
+func TestSoftNestingSuppressesTablesAndFootnotes(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.MaxNestingLevel = 0
+	c := configured(t, NewEnvironment(cfg).AddExtension(ExtensionFootnote))
+	assertHTML(t, c, "| a | b |\n| - | - |\n\n[^a]: note", "<p>| a | b |\n| - | - |</p>\n<p>[^a]: note</p>\n")
+	assertHTML(t, c, "[x]: /page\n[^a]: note\n\n[x]", "<p>[^a]: note</p>\n<p><a href=\"/page\">x</a></p>\n")
+	cfg.MaxNestingLevel = 1
+	c = configured(t, NewEnvironment(cfg).AddExtension(ExtensionFootnote))
+	assertHTML(t, c, "> | a | b |\n> | - | - |\n>\n> [^a]: note",
+		"<blockquote>\n<p>| a | b |\n| - | - |</p>\n<p>[^a]: note</p>\n</blockquote>\n")
+}
+
+func TestUnicodeHeadingSlugs(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.HeadingPermalink.Insert = PermalinkNone
+	cfg.HeadingPermalink.ApplyIDToHeading = true
+	c := configured(t, NewEnvironment(cfg).AddExtension(ExtensionHeadingPermalink))
+	assertHTML(t, c, "# ΟΣ\n\n# ΣΟΣ\n\n# İSTANBUL\n\n# ΟΣ.Α",
+		"<h1 id=\"content-ος\">ΟΣ</h1>\n<h1 id=\"content-σος\">ΣΟΣ</h1>\n"+
+			"<h1 id=\"content-i\u0307stanbul\">İSTANBUL</h1>\n<h1 id=\"content-οσα\">ΟΣ.Α</h1>\n")
+}
+
+func TestMultilineAndEscapedInlineFootnotes(t *testing.T) {
+	c := configured(t, NewDefaultEnvironment().AddExtension(ExtensionFootnote))
+	result, err := c.Convert("A^[line1\nline2], B^[a \\] b].\n\n^[unclosed\n\nother]")
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := result.Content()
+	for _, want := range []string{
+		`id="fnref:line1-line2"`, "<p>line1\nline2&nbsp;", `id="fnref:a--b"`, "<p>a \\] b&nbsp;",
+		"<p>^[unclosed</p>\n<p>other]</p>",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("missing %q in %q", want, html)
+		}
+	}
 }

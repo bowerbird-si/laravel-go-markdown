@@ -23,6 +23,7 @@ type CommonMarkCompiler struct {
 	roots       []string
 	compiled    string
 	inputLimit  int
+	outputLimit int
 	cacheable   bool
 	fingerprint [sha256.Size]byte
 }
@@ -43,6 +44,7 @@ func NewCommonMarkCompiler(converter *markdown.Converter, viewRoots []string, co
 		roots:       slices.Clone(viewRoots),
 		compiled:    compiledDir,
 		inputLimit:  cfg.MaxInputBytes,
+		outputLimit: cfg.MaxOutputBytes,
 		cacheable:   err == nil && compiledDir != "" && env.CanCacheHTML() && cfg.SlugNormalizer.Unique != markdown.SlugUniqueEnvironment,
 		fingerprint: sha256.Sum256(canonical),
 	}
@@ -168,7 +170,18 @@ func (c *CommonMarkCompiler) compile(source sourceFile) (string, error) {
 	file, err := dir.OpenRegular(name)
 	if err == nil {
 		defer file.Close()
-		html, _, err := viewfs.Read(file, c.inputLimit)
+		limit := c.inputLimit
+		// Read treats zero as unbounded. Read at most one byte for a
+		// zero output budget so an empty cached result can still fit.
+		outputReadLimit := max(1, c.outputLimit)
+		outputControlsRead := c.outputLimit != markdown.Unlimited && (limit == 0 || outputReadLimit < limit)
+		if outputControlsRead {
+			limit = outputReadLimit
+		}
+		html, _, err := viewfs.Read(file, limit)
+		if len(html) > c.outputLimit || outputControlsRead && errors.Is(err, markdown.ErrInputTooLarge) {
+			return "", &markdown.Error{Kind: markdown.ErrOutputTooLarge}
+		}
 		return html, err
 	}
 	if !errors.Is(err, fs.ErrNotExist) {

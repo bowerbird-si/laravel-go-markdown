@@ -5,6 +5,8 @@ import "errors"
 var (
 	// ErrInputTooLarge indicates that Markdown exceeded the configured byte limit.
 	ErrInputTooLarge = errors.New("markdown: input exceeds the byte limit")
+	// ErrOutputTooLarge indicates that AST expansion or rendered HTML exceeded the configured byte limit.
+	ErrOutputTooLarge = errors.New("markdown: output exceeds the byte limit")
 	// ErrDelimiterLimitExceeded indicates that a source line exceeded its delimiter budget.
 	ErrDelimiterLimitExceeded = errors.New("markdown: line exceeds the delimiter limit")
 	// ErrNestingLimitExceeded indicates that parser or renderer nesting exceeded its limit.

@@ -37,6 +37,8 @@ tests = [
   "commonmark_conformance_test.go::TestCommonMark0312",
   "contracts_test.go::TestDocumentOutlivesConverter",
   "contracts_test.go::TestMissingCoreExtension",
+  "contracts_test.go::TestReferenceExpansionBudget",
+  "contracts_test.go::TestRenderedOutputBudget",
 ]
 
 [[ability]]
@@ -47,6 +49,7 @@ core = true
 tests = [
   "testdata/conformance/cases/core.json#table-alignment",
   "testdata/conformance/cases/core.json#table-empty-body",
+  "contracts_test.go::TestTableEscapedPipeLinearWork",
 ]
 
 [[ability]]
@@ -90,8 +93,9 @@ tests = [
 [[ability]]
 id = "config.commonmark"
 upstream = "commonmark enable_em, enable_strong, use_asterisk, use_underscore, and unordered_list_markers"
-status = "covered"
+status = "diverged"
 core = false
+reason = "Custom unordered list markers support ASCII punctuation (not alphanumeric runes), and disabled emphasis on longer mixed runs (such as ***x*** with EnableEm: false) stays literal rather than splitting into *<strong>x</strong>*."
 tests = [
   "testdata/conformance/cases/config.json#disabled-asterisk",
   "testdata/conformance/cases/config.json#disabled-underscore",
@@ -117,6 +121,7 @@ tests = [
   "testdata/conformance/cases/config.json#nest-zero-setext-and-rule",
   "testdata/conformance/cases/config.json#nest-non-container-in-quote",
   "contracts_test.go::TestHardDepthCeiling",
+  "contracts_test.go::TestSoftNestingSuppressesTablesAndFootnotes",
 ]
 
 [[ability]]
@@ -140,6 +145,7 @@ tests = [
   "testdata/conformance/cases/config.json#table-autocompletion-budget",
   "testdata/conformance/cases/config.json#table-autocompletion-budget-zero",
   "testdata/conformance/cases/config.json#table-adjacent-pipes-zero-budget",
+  "contracts_test.go::TestTableAutocompletionDeficits",
 ]
 
 [[ability]]
@@ -154,6 +160,7 @@ tests = [
   "testdata/conformance/cases/extensions.json#heading-unique-none",
   "testdata/conformance/cases/extensions.json#heading-reserved",
   "contracts_test.go::TestSlugAllocationAcrossClones",
+  "contracts_test.go::TestUnicodeHeadingSlugs",
 ]
 
 [[ability]]
@@ -196,15 +203,18 @@ status = "covered"
 core = false
 tests = [
   "testdata/conformance/cases/extensions.json#footnotes",
+  "contracts_test.go::TestFootnoteLinearLookup",
 ]
 
 [[ability]]
 id = "extensions.inline-footnote"
 upstream = "FootnoteExtension converts anonymous inline footnotes"
-status = "covered"
+status = "diverged"
 core = false
+reason = "Anonymous inline footnotes match single-line and multi-line PHP rendering while keeping escaped closing brackets (\\]) as literal text until the next unescaped bracket; League closes at the first closing bracket."
 tests = [
   "testdata/conformance/cases/extensions.json#inline-footnotes",
+  "contracts_test.go::TestMultilineAndEscapedInlineFootnotes",
 ]
 
 [[ability]]
@@ -279,6 +289,7 @@ tests = [
   "laravelmarkdown/compiler_unix_test.go::TestCompilerCacheAndInvalidation",
   "laravelmarkdown/compiler_unix_test.go::TestCompilerRefusesPathAndSymlinkEscape",
   "laravelmarkdown/compiler_unix_test.go::TestCompilerRefusesSymlinkedRootsAndCacheAncestors",
+  "laravelmarkdown/compiler_unix_test.go::TestCompilerOutputBudgetAndCacheKey",
   "laravelmarkdown/laravelmarkdown_test.go::TestViewsDisabledKeepsAllBindings",
 ]
 
@@ -308,13 +319,15 @@ tests = [
 [[ability]]
 id = "service-provider"
 upstream = "MarkdownServiceProvider merges defaults, registers services unconditionally, and enables view integration when views=true"
-status = "covered"
+status = "diverged"
 core = true
+reason = "go.laravel.com v0.3.0 has no custom-suffix view-engine hook on view.Render; laravelmarkdown binds Converter, CommonMarkDirective, CommonMarkCompiler, and the html/template markdown function, while plain .md views render through CommonMarkCompiler or blademarkdown.View."
 tests = [
   "laravelmarkdown/laravelmarkdown_test.go::TestPackageDefaultsAndHTMLTemplateFunction",
   "laravelmarkdown/laravelmarkdown_test.go::TestViewsDisabledKeepsAllBindings",
   "laravelmarkdown/laravelmarkdown_test.go::TestMarkdownEnvSettings",
   "laravelmarkdown/laravelmarkdown_test.go::TestMarkdownEnvFailsClosed",
+  "laravelmarkdown/laravelmarkdown_test.go::TestMarkdownEnvUnlimitedOutput",
   "blademarkdown/blademarkdown_test.go::TestLaravelBladeViewsDisabled",
 ]
 

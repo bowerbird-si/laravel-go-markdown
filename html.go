@@ -1,6 +1,7 @@
 package markdown
 
 import (
+	"io"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -13,7 +14,16 @@ var (
 	rawEscaper  = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 )
 
-type attribute struct{ name, value string }
+type attribute struct {
+	name, value string
+	url         bool
+}
+
+type htmlWriter interface {
+	io.Writer
+	io.StringWriter
+	io.ByteWriter
+}
 
 // HTMLElement is League's HtmlElement helper. The tag, attribute names and body must be trusted.
 type HTMLElement struct {
@@ -30,13 +40,17 @@ func NewVoidHTMLElement(tag string) *HTMLElement { return &HTMLElement{tag: tag,
 
 // SetAttribute stores a value to escape during rendering and preserves attribute insertion order.
 func (e *HTMLElement) SetAttribute(name, value string) *HTMLElement {
+	return e.setAttribute(name, value, false)
+}
+
+func (e *HTMLElement) setAttribute(name, value string, url bool) *HTMLElement {
 	for i := range e.attrs {
 		if e.attrs[i].name == name {
-			e.attrs[i].value = value
+			e.attrs[i] = attribute{name, value, url}
 			return e
 		}
 	}
-	e.attrs = append(e.attrs, attribute{name, value})
+	e.attrs = append(e.attrs, attribute{name, value, url})
 	return e
 }
 
@@ -53,26 +67,36 @@ func (e *HTMLElement) Attribute(name string) (string, bool) {
 // String renders the League HTML element with escaped attribute values.
 func (e *HTMLElement) String() string {
 	var out strings.Builder
-	e.writeOpening(&out)
-	if e.void {
-		return out.String()
-	} else {
+	e.writeTo(&out)
+	return out.String()
+}
+
+func (e *HTMLElement) writeTo(out htmlWriter) {
+	e.writeOpening(out)
+	if !e.void {
 		out.WriteString(e.body)
 		out.WriteString("</")
 		out.WriteString(e.tag)
 		out.WriteByte('>')
 	}
-	return out.String()
 }
 
-func (e *HTMLElement) writeOpening(out *strings.Builder) {
+func (e *HTMLElement) writeOpening(out htmlWriter) {
 	out.WriteByte('<')
 	out.WriteString(e.tag)
 	for _, a := range e.attrs {
 		out.WriteByte(' ')
 		out.WriteString(a.name)
 		out.WriteString(`="`)
-		out.WriteString(textEscaper.Replace(a.value))
+		var err error
+		if a.url {
+			err = writeURLAttribute(out, a.value)
+		} else {
+			_, err = textEscaper.WriteString(out, a.value)
+		}
+		if err != nil {
+			return
+		}
 		out.WriteByte('"')
 	}
 	if e.void {
@@ -160,21 +184,29 @@ func decodeEntity(name string, keepNull bool) (string, bool) {
 	return string(entity.Characters), true
 }
 
-func escapeURL(value string) string {
+func writeURLAttribute(out io.StringWriter, value string) error {
 	const hex = "0123456789ABCDEF"
-	var result strings.Builder
+	start := 0
 	for i := 0; i < len(value); i++ {
 		b := value[i]
 		percent := b == '%' && i+2 < len(value) && util.IsHexDecimal(value[i+1]) && util.IsHexDecimal(value[i+2])
-		if percent || util.IsAlphaNumeric(b) || strings.ContainsRune("-_.~:/?#@!$&'()*+,;=", rune(b)) {
-			result.WriteByte(b)
-		} else {
-			result.WriteByte('%')
-			result.WriteByte(hex[b>>4])
-			result.WriteByte(hex[b&15])
+		if percent || util.IsAlphaNumeric(b) || strings.ContainsRune("-_.~:/?#@!$'()*+,;=", rune(b)) {
+			continue
 		}
+		if _, err := out.WriteString(value[start:i]); err != nil {
+			return err
+		}
+		escaped := "&amp;"
+		if b != '&' {
+			escaped = string([]byte{'%', hex[b>>4], hex[b&15]})
+		}
+		if _, err := out.WriteString(escaped); err != nil {
+			return err
+		}
+		start = i + 1
 	}
-	return result.String()
+	_, err := out.WriteString(value[start:])
+	return err
 }
 
 func unsafeLink(value string) bool {

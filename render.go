@@ -30,6 +30,7 @@ type RenderContext struct {
 	node  *Node
 	next  int
 	attrs map[string]string
+	limit int
 }
 
 // Environment returns a copy of the active League environment.
@@ -37,7 +38,7 @@ func (c *RenderContext) Environment() *Environment { return c.state.env.Clone() 
 
 // RenderChildren renders the children in document order with League block separators.
 func (c *RenderContext) RenderChildren(node *Node) (string, error) {
-	var out strings.Builder
+	out := renderBuffer{remaining: c.limit}
 	for i, child := range node.children {
 		if i != 0 && child.block {
 			out.WriteString(c.state.env.config.Renderer.BlockSeparator)
@@ -46,7 +47,7 @@ func (c *RenderContext) RenderChildren(node *Node) (string, error) {
 			return "", err
 		}
 	}
-	return out.String(), nil
+	return out.String(), out.err
 }
 
 // RenderDefault delegates the current node to the remaining League renderers.
@@ -55,7 +56,7 @@ func (c *RenderContext) RenderDefault(node *Node) (string, error) {
 	if node == c.node {
 		start, attrs = c.next, c.attrs
 	}
-	var out strings.Builder
+	out := renderBuffer{remaining: c.limit}
 	err := c.state.write(&out, node, start, attrs)
 	return out.String(), err
 }
@@ -71,9 +72,60 @@ func (c *RenderContext) RenderDefaultWithAttribute(node *Node, name, value strin
 		attrs = make(map[string]string)
 	}
 	attrs[name] = value
-	var out strings.Builder
+	out := renderBuffer{remaining: c.limit}
 	err := c.state.write(&out, node, c.next, attrs)
 	return out.String(), err
+}
+
+// Temporary renderer fragments are bounded by the parent's remaining capacity.
+// Only the bytes the callback actually returns are added to the parent buffer.
+type renderBuffer struct {
+	strings.Builder
+	remaining int
+	err       error
+}
+
+func (b *renderBuffer) reserve(size int) error {
+	if b.err != nil {
+		return b.err
+	}
+	if b.remaining != Unlimited {
+		if size > b.remaining {
+			b.err = &Error{Kind: ErrOutputTooLarge}
+			return b.err
+		}
+		b.remaining -= size
+	}
+	return nil
+}
+
+func (b *renderBuffer) WriteString(value string) (int, error) {
+	if err := b.reserve(len(value)); err != nil {
+		return 0, err
+	}
+	return b.Builder.WriteString(value)
+}
+
+func (b *renderBuffer) Write(value []byte) (int, error) {
+	if err := b.reserve(len(value)); err != nil {
+		return 0, err
+	}
+	return b.Builder.Write(value)
+}
+
+func (b *renderBuffer) WriteByte(value byte) error {
+	if err := b.reserve(1); err != nil {
+		return err
+	}
+	return b.Builder.WriteByte(value)
+}
+
+func (b *renderBuffer) writeParts(parts ...string) {
+	for _, part := range parts {
+		if _, err := b.WriteString(part); err != nil {
+			return
+		}
+	}
 }
 
 type renderState struct {
@@ -93,7 +145,7 @@ func render(document *Document, env *Environment) (string, error) {
 			}
 		}
 	}
-	var out strings.Builder
+	out := renderBuffer{remaining: env.config.MaxOutputBytes}
 	err := state.write(&out, document.root, 0, nil)
 	return out.String(), err
 }
@@ -115,7 +167,7 @@ func rendererExtension(kind NodeKind) Extension {
 	}
 }
 
-func (s *renderState) dispatch(n *Node, start int, attrs map[string]string) (string, bool, error) {
+func (s *renderState) dispatch(n *Node, start int, attrs map[string]string, limit int) (string, bool, error) {
 	builtin := s.env.HasExtension(rendererExtension(n.kind))
 	priority := 0
 	if (n.kind == NodeHTMLBlock || n.kind == NodeHTMLInline) && s.filter != nil {
@@ -131,7 +183,7 @@ func (s *renderState) dispatch(n *Node, start int, attrs map[string]string) (str
 			return "", false, &Error{Kind: ErrNestingLimitExceeded}
 		}
 		s.callbackDepth++
-		html, handled, err := r.renderer.Render(n, &RenderContext{state: s, node: n, next: i + 1, attrs: attrs})
+		html, handled, err := r.renderer.Render(n, &RenderContext{state: s, node: n, next: i + 1, attrs: attrs, limit: limit})
 		s.callbackDepth--
 		if err != nil {
 			var typed *Error
@@ -151,12 +203,26 @@ func (s *renderState) dispatch(n *Node, start int, attrs map[string]string) (str
 }
 
 type renderFrame struct {
-	node   *Node
-	next   int
-	suffix string
+	node                       *Node
+	next                       int
+	sectionEnd, after, postfix string
+	tag, outerTag              string
 }
 
-func (s *renderState) write(out *strings.Builder, root *Node, start int, attrs map[string]string) error {
+func (f renderFrame) close(out *renderBuffer, inner string) {
+	if f.sectionEnd != "" {
+		out.writeParts(inner, f.sectionEnd)
+	}
+	out.writeParts(f.after, f.postfix)
+	if f.tag != "" {
+		out.writeParts("</", f.tag, ">")
+	}
+	if f.outerTag != "" {
+		out.writeParts("</", f.outerTag, ">")
+	}
+}
+
+func (s *renderState) write(out *renderBuffer, root *Node, start int, attrs map[string]string) error {
 	frame, err := s.enter(out, root, start, attrs, "")
 	if err != nil {
 		return err
@@ -168,10 +234,10 @@ func (s *renderState) write(out *strings.Builder, root *Node, start int, attrs m
 	sep := s.env.config.Renderer.BlockSeparator
 	inner := s.env.config.Renderer.InnerSeparator
 	stack := []renderFrame{frame}
-	for len(stack) != 0 {
+	for len(stack) != 0 && out.err == nil {
 		top := &stack[len(stack)-1]
 		if top.next == len(top.node.children) {
-			out.WriteString(top.suffix)
+			top.close(out, inner)
 			stack = stack[:len(stack)-1]
 			continue
 		}
@@ -184,21 +250,21 @@ func (s *renderState) write(out *strings.Builder, root *Node, start int, attrs m
 				if out.Len() != 0 {
 					out.WriteString(sep)
 				}
-				out.WriteString(s.openFootnotes())
-				top.suffix = "</ol></div>"
+				s.openFootnotes(out)
+				top.after = "</ol></div>"
 			} else if i > 0 && child.block {
 				out.WriteString(sep)
 			}
 		case NodeTable:
 			switch i {
 			case 0:
-				out.WriteString("<thead>" + inner)
+				out.writeParts("<thead>", inner)
 				if len(top.node.children) == 1 {
-					top.suffix = inner + "</thead>" + top.suffix
+					top.sectionEnd = "</thead>"
 				}
 			case 1:
-				out.WriteString(inner + "</thead>" + sep + "<tbody>" + inner)
-				top.suffix = inner + "</tbody>" + top.suffix
+				out.writeParts(inner, "</thead>", sep, "<tbody>", inner)
+				top.sectionEnd = "</tbody>"
 			default:
 				out.WriteString(sep)
 			}
@@ -207,9 +273,16 @@ func (s *renderState) write(out *strings.Builder, root *Node, start int, attrs m
 				out.WriteString(sep)
 			}
 		}
+		if out.err != nil {
+			return out.err
+		}
 		var postfix string
 		if top.node.kind == NodeFootnote && i == len(top.node.children)-1 && child.kind == NodeParagraph {
-			postfix = s.backlinks(top.node)
+			var err error
+			postfix, err = s.backlinks(top.node, out.remaining)
+			if err != nil {
+				return err
+			}
 		}
 		frame, err := s.enter(out, child, 0, child.attrs, postfix)
 		if err != nil {
@@ -222,22 +295,24 @@ func (s *renderState) write(out *strings.Builder, root *Node, start int, attrs m
 	if root.kind == NodeDocument && out.Len() > 0 {
 		out.WriteByte('\n')
 	}
-	return nil
+	return out.err
 }
 
-func (s *renderState) enter(out *strings.Builder, n *Node, start int, attrs map[string]string, postfix string) (renderFrame, error) {
-	html, handled, err := s.dispatch(n, start, attrs)
+func (s *renderState) enter(out *renderBuffer, n *Node, start int, attrs map[string]string, postfix string) (renderFrame, error) {
+	if out.err != nil {
+		return renderFrame{}, out.err
+	}
+	html, handled, err := s.dispatch(n, start, attrs, out.remaining)
 	if err != nil {
 		return renderFrame{}, err
 	}
 	if handled {
 		if before, ok := strings.CutSuffix(html, "</p>"); ok && postfix != "" {
-			html = before + postfix + "</p>"
+			out.writeParts(before, postfix, "</p>")
 		} else {
-			html += postfix
+			out.writeParts(html, postfix)
 		}
-		out.WriteString(html)
-		return renderFrame{}, nil
+		return renderFrame{}, out.err
 	}
 	cfg := &s.env.config
 	inner := cfg.Renderer.InnerSeparator
@@ -245,18 +320,18 @@ func (s *renderState) enter(out *strings.Builder, n *Node, start int, attrs map[
 	wrap := func(element *HTMLElement, before, after string) (renderFrame, error) {
 		element.writeOpening(out)
 		out.WriteString(before)
-		return renderFrame{node: n, suffix: after + postfix + "</" + element.tag + ">"}, nil
+		return renderFrame{node: n, after: after, postfix: postfix, tag: element.tag}, out.err
 	}
 	switch n.kind {
 	case NodeDocument:
 		return renderFrame{node: n}, nil
 	case NodeParagraph:
 		if n.tight {
-			return renderFrame{node: n, suffix: postfix}, nil
+			return renderFrame{node: n, postfix: postfix}, nil
 		}
 		return wrap(el("p"), "", "")
 	case NodeHeading:
-		return s.heading(n, el("h"+strconv.Itoa(n.level)), wrap)
+		return s.heading(out, n, el("h"+strconv.Itoa(n.level)), wrap)
 	case NodeThematicBreak:
 		out.WriteString("<hr />")
 	case NodeBlockQuote:
@@ -287,7 +362,6 @@ func (s *renderState) enter(out *strings.Builder, n *Node, start int, attrs map[
 		return wrap(el("li"), before, after)
 	case NodeCodeBlock:
 		code := el("code")
-		code.body = textEscaper.Replace(n.literal)
 		if n.title != "" {
 			language := n.title
 			if !strings.HasPrefix(language, "language-") {
@@ -295,15 +369,19 @@ func (s *renderState) enter(out *strings.Builder, n *Node, start int, attrs map[
 			}
 			code.SetAttribute("class", language)
 		}
-		out.WriteString("<pre>" + code.String() + "</pre>")
+		out.WriteString("<pre>")
+		code.writeOpening(out)
+		textEscaper.WriteString(out, n.literal)
+		out.WriteString("</code></pre>")
 	case NodeHTMLBlock, NodeHTMLInline:
-		out.WriteString(s.raw(n.literal))
+		s.raw(out, n.literal)
 	case NodeText:
-		out.WriteString(textEscaper.Replace(n.literal))
+		textEscaper.WriteString(out, n.literal)
 	case NodeCode:
 		code := el("code")
-		code.body = textEscaper.Replace(n.literal)
-		out.WriteString(code.String())
+		code.writeOpening(out)
+		textEscaper.WriteString(out, n.literal)
+		out.WriteString("</code>")
 	case NodeSoftBreak:
 		out.WriteString(cfg.Renderer.SoftBreak)
 	case NodeHardBreak:
@@ -317,7 +395,7 @@ func (s *renderState) enter(out *strings.Builder, n *Node, start int, attrs map[
 	case NodeLink:
 		link := el("a")
 		if cfg.AllowUnsafeLinks || !n.unsafe {
-			link.SetAttribute("href", escapeURL(n.destination))
+			link.setAttribute("href", n.destination, true)
 		}
 		if n.title != "" {
 			link.SetAttribute("title", n.title)
@@ -328,13 +406,13 @@ func (s *renderState) enter(out *strings.Builder, n *Node, start int, attrs map[
 		image.void = true
 		var src string
 		if cfg.AllowUnsafeLinks || !n.unsafe {
-			src = escapeURL(n.destination)
+			src = n.destination
 		}
-		image.SetAttribute("src", src).SetAttribute("alt", n.plainText(true))
+		image.setAttribute("src", src, true).SetAttribute("alt", n.plainText(true))
 		if n.title != "" {
 			image.SetAttribute("title", n.title)
 		}
-		out.WriteString(image.String())
+		image.writeOpening(out)
 	case NodeTaskListItemMarker:
 		out.WriteString("<input")
 		if n.checked {
@@ -360,19 +438,22 @@ func (s *renderState) enter(out *strings.Builder, n *Node, start int, attrs map[
 		}
 		return wrap(cell, "", "")
 	case NodeFootnoteReference:
-		out.WriteString(s.footnoteReference(n))
+		s.footnoteReference(out, n)
 	case NodeFootnote:
 		f := cfg.Footnote
 		li := el("li").SetAttribute("class", f.FootnoteClass).
 			SetAttribute("id", f.FootnoteIDPrefix+n.noteLabel).SetAttribute("role", "doc-endnote")
 		var links string
 		if len(n.children) == 0 || n.children[len(n.children)-1].kind != NodeParagraph {
-			links = s.backlinks(n)
+			links, err = s.backlinks(n, out.remaining)
+			if err != nil {
+				return renderFrame{}, err
+			}
 		}
 		return wrap(li, "", links)
 	}
 	out.WriteString(postfix)
-	return renderFrame{}, nil
+	return renderFrame{}, out.err
 }
 
 func setAttributes(element *HTMLElement, attrs map[string]string) {
@@ -387,24 +468,22 @@ func elementWithAttrs(tag, body string, attrs map[string]string) *HTMLElement {
 	return element
 }
 
-func (s *renderState) raw(value string) string {
+func (s *renderState) raw(out *renderBuffer, value string) {
 	switch s.env.config.HTMLInput {
 	case HTMLEscape:
-		return rawEscaper.Replace(value)
+		rawEscaper.WriteString(out, value)
 	case HTMLAllow:
-		return filterTags(value, s.filter)
-	default:
-		return ""
+		filterTags(out, value, s.filter)
 	}
 }
 
-func filterTags(value string, tags map[string]bool) string {
+func filterTags(out *renderBuffer, value string, tags map[string]bool) {
 	if len(tags) == 0 {
-		return value
+		out.WriteString(value)
+		return
 	}
-	var result strings.Builder
 	last := 0
-	for i := 0; i < len(value); i++ {
+	for i := 0; i < len(value) && out.err == nil; i++ {
 		if value[i] != '<' {
 			continue
 		}
@@ -417,22 +496,17 @@ func filterTags(value string, tags map[string]bool) string {
 			end++
 		}
 		if (end == len(value) || value[end] != '<') && tags[strings.ToLower(value[start:end])] {
-			result.WriteString(value[last:i])
-			result.WriteString("&lt;")
+			out.writeParts(value[last:i], "&lt;")
 			last = i + 1
 		}
 		i = end - 1
 	}
-	if last == 0 {
-		return value
-	}
-	result.WriteString(value[last:])
-	return result.String()
+	out.WriteString(value[last:])
 }
 
 type wrapElement func(element *HTMLElement, before, after string) (renderFrame, error)
 
-func (s *renderState) openTable(out *strings.Builder, table *HTMLElement, wrap wrapElement) (renderFrame, error) {
+func (s *renderState) openTable(out *renderBuffer, table *HTMLElement, wrap wrapElement) (renderFrame, error) {
 	cfg := s.env.config.Table
 	inner := s.env.config.Renderer.InnerSeparator
 	if cfg.Class != "" {
@@ -447,7 +521,7 @@ func (s *renderState) openTable(out *strings.Builder, table *HTMLElement, wrap w
 	}
 	container.writeOpening(out)
 	frame, err := wrap(table, inner, inner)
-	frame.suffix += "</" + cfg.Wrap.Tag + ">"
+	frame.outerTag = cfg.Wrap.Tag
 	return frame, err
 }
 
@@ -458,7 +532,7 @@ func prefixed(prefix, slug string) string {
 	return prefix + "-" + slug
 }
 
-func (s *renderState) heading(n *Node, element *HTMLElement, wrap wrapElement) (renderFrame, error) {
+func (s *renderState) heading(out *renderBuffer, n *Node, element *HTMLElement, wrap wrapElement) (renderFrame, error) {
 	cfg := s.env.config.HeadingPermalink
 	if !s.env.HasExtension(ExtensionHeadingPermalink) || n.level < cfg.MinHeadingLevel || n.level > cfg.MaxHeadingLevel {
 		return wrap(element, "", "")
@@ -474,7 +548,7 @@ func (s *renderState) heading(n *Node, element *HTMLElement, wrap wrapElement) (
 	if cfg.Insert == PermalinkNone {
 		return wrap(element, "", "")
 	}
-	link := NewHTMLElement("a", escapeSymbol(cfg.Symbol))
+	link := NewHTMLElement("a", "")
 	if !cfg.ApplyIDToHeading {
 		link.SetAttribute("id", id)
 	}
@@ -483,26 +557,29 @@ func (s *renderState) heading(n *Node, element *HTMLElement, wrap wrapElement) (
 		link.SetAttribute("aria-hidden", "true").SetAttribute("tabindex", "-1")
 	}
 	link.SetAttribute("title", cfg.Title)
-	if cfg.Insert == PermalinkAfter {
-		return wrap(element, "", link.String())
+	fragment := renderBuffer{remaining: out.remaining}
+	link.writeOpening(&fragment)
+	symbolEscaper.WriteString(&fragment, cfg.Symbol)
+	fragment.WriteString("</a>")
+	if fragment.err != nil {
+		return renderFrame{}, fragment.err
 	}
-	return wrap(element, link.String(), "")
+	if cfg.Insert == PermalinkAfter {
+		return wrap(element, "", fragment.String())
+	}
+	return wrap(element, fragment.String(), "")
 }
 
-func escapeSymbol(value string) string {
-	return strings.ReplaceAll(textEscaper.Replace(value), "'", "&#039;")
-}
+var symbolEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", "\"", "&quot;", "'", "&#039;")
 
-func (s *renderState) openFootnotes() string {
+func (s *renderState) openFootnotes(out *renderBuffer) {
 	cfg := s.env.config.Footnote
 	div := NewHTMLElement("div", "").SetAttribute("class", cfg.ContainerClass).SetAttribute("role", "doc-endnotes")
-	var out strings.Builder
-	div.writeOpening(&out)
+	div.writeOpening(out)
 	if cfg.ContainerAddHR {
 		out.WriteString("<hr />")
 	}
 	out.WriteString("<ol>")
-	return out.String()
 }
 
 func referenceID(prefix, label string, ref int) string {
@@ -512,22 +589,27 @@ func referenceID(prefix, label string, ref int) string {
 	return prefix + label + "__" + strconv.Itoa(ref)
 }
 
-func (s *renderState) footnoteReference(n *Node) string {
+func (s *renderState) footnoteReference(out *renderBuffer, n *Node) {
 	f := s.env.config.Footnote
 	link := NewHTMLElement("a", strconv.Itoa(n.noteNumber)).SetAttribute("class", f.RefClass).
 		SetAttribute("href", "#"+f.FootnoteIDPrefix+n.noteLabel).SetAttribute("role", "doc-noteref")
-	return NewHTMLElement("sup", link.String()).SetAttribute("id", referenceID(f.RefIDPrefix, n.noteLabel, n.noteRef)).String()
+	sup := NewHTMLElement("sup", "").SetAttribute("id", referenceID(f.RefIDPrefix, n.noteLabel, n.noteRef))
+	sup.writeOpening(out)
+	link.writeTo(out)
+	out.WriteString("</sup>")
 }
 
-func (s *renderState) backlinks(n *Node) string {
+func (s *renderState) backlinks(n *Node, limit int) (string, error) {
 	f := s.env.config.Footnote
-	var out strings.Builder
-	for ref := 1; ref <= n.noteRef; ref++ {
-		link := NewHTMLElement("a", escapeSymbol(f.BackrefSymbol)).SetAttribute("class", f.BackrefClass).
+	out := renderBuffer{remaining: limit}
+	for ref := 1; ref <= n.noteRef && out.err == nil; ref++ {
+		link := NewHTMLElement("a", "").SetAttribute("class", f.BackrefClass).
 			SetAttribute("rev", "footnote").SetAttribute("href", "#"+referenceID(f.RefIDPrefix, n.noteLabel, ref)).
 			SetAttribute("role", "doc-backlink")
 		out.WriteString("&nbsp;")
-		out.WriteString(link.String())
+		link.writeOpening(&out)
+		symbolEscaper.WriteString(&out, f.BackrefSymbol)
+		out.WriteString("</a>")
 	}
-	return out.String()
+	return out.String(), out.err
 }

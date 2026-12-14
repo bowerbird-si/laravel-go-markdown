@@ -18,6 +18,7 @@ Start from `markdown.DefaultConfig()`, modify the fields you need, and pass the 
 | `MaxDelimitersPerLine` | `markdown.Unlimited` | Per-line budget of potential delimiter bytes (`*`, `_`, `~`, `'`, `"`). |
 | `MaxParseDepth` | `256` (ceiling `512`) | Hard AST depth limit checked before snapshotting and rendering. |
 | `MaxInputBytes` | `0` (unlimited) | Byte limit checked before parsing or directive adjustment. |
+| `MaxOutputBytes` | `10 MiB` (`DefaultMaxOutputBytes`) | Cumulative expansion and HTML output byte limit (`markdown.Unlimited` disables). |
 | `SlugNormalizer` | 255 runes, `Document` | Heading slug normalization (`MaxLength`, `Unique`, `Prefix`, `Reserved`). |
 | `HeadingPermalink` | `Before`, `content` prefix | Heading anchor placement, IDs, fragments, class, symbol, and heading range. |
 | `Table` | 10,000 missing cells | `MaxAutocompletedCells`, optional wrapper element (`Wrap`), `Class`, and `AlignmentAttributes`. |
@@ -58,6 +59,7 @@ Enable extensions via `cfg.Extensions` or `env.AddExtension(ext)`:
 | `MARKDOWN_MAX_DELIMITERS_PER_LINE` | `unlimited` or integer `>= 0` | `unlimited` |
 | `MARKDOWN_MAX_PARSE_DEPTH` | integer `> 0` (capped internally at `512`) | `256` |
 | `MARKDOWN_MAX_INPUT_BYTES` | integer `>= 0` (`0` = unlimited) | `0` |
+| `MARKDOWN_MAX_OUTPUT_BYTES` | `unlimited` or integer `> 0` | `10485760` (10 MiB) |
 | `MARKDOWN_EXTENSIONS` | comma-separated extension names | `commonmark_core,table` |
 | `MARKDOWN_COMPILED_DIR` | path for compiled `.md` cache files | `<BasePath>/storage/framework/views/markdown` |
 

@@ -85,11 +85,21 @@ When `Views` is enabled (the default), `laravelmarkdown.New()` also registers a 
 
 ## Dependencies and licences
 
+Direct Go module dependencies:
+
 | Module | Role | Licence |
 | --- | --- | --- |
-| [`github.com/yuin/goldmark`](https://github.com/yuin/goldmark) | CommonMark 0.31.2 parser and GFM extensions in core | MIT |
+| [`github.com/yuin/goldmark`](https://github.com/yuin/goldmark) | CommonMark 0.31.2 parser and GFM extensions in core (`markdown`) | MIT |
+| [`golang.org/x/sys`](https://pkg.go.dev/golang.org/x/sys) | Unix `openat` / `O_NOFOLLOW` / `O_NONBLOCK` confinement (`internal/viewfs`) | BSD-3-Clause |
 | [`go.laravel.com`](https://go.laravel.com) | Laravel for Go application integration (`laravelmarkdown`) | MIT |
 | [`github.com/bowerbird-si/goblade`](https://github.com/bowerbird-si/goblade) | Optional Blade directives and compound views (`blademarkdown`) | MIT |
+
+The root `markdown` package imports only `github.com/yuin/goldmark` and the Go standard library. When `laravelmarkdown` or `blademarkdown` are compiled, `go.laravel.com` and `goblade` bring in 31 transitive modules under permissive licences:
+
+- **MIT:** `github.com/bowerbird-si/laravel-go-format`, `github.com/cenkalti/backoff/v5`, `github.com/cespare/xxhash/v2`, `github.com/dlclark/regexp2`, `github.com/gabriel-vasile/mimetype`, `github.com/gertd/go-pluralize`, `github.com/joho/godotenv`, `github.com/rs/cors`, `go.uber.org/atomic`.
+- **BSD-2-Clause:** `github.com/redis/go-redis/v9`.
+- **BSD-3-Clause:** `github.com/google/uuid`, `github.com/grpc-ecosystem/grpc-gateway/v2`, `golang.org/x/crypto`, `golang.org/x/net`, `golang.org/x/term`, `golang.org/x/text`, `google.golang.org/protobuf`.
+- **Apache-2.0:** `github.com/go-logr/logr`, `github.com/go-logr/stdr`, `go.opentelemetry.io/auto/sdk`, `go.opentelemetry.io/otel` (plus `exporters/otlp/otlptrace`, `exporters/otlp/otlptrace/otlptracehttp`, `log`, `metric`, `sdk`, `trace`), `go.opentelemetry.io/proto/otlp`, `google.golang.org/genproto/googleapis/api`, `google.golang.org/genproto/googleapis/rpc`, `google.golang.org/grpc`.
 
 ## Next steps
 

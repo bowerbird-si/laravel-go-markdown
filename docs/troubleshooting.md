@@ -9,6 +9,7 @@ Conversion, configuration, and view compilation return `*markdown.Error` wrappin
 | Sentinel | Message prefix | Cause | Fix |
 | --- | --- | --- | --- |
 | `markdown.ErrInputTooLarge` | `markdown: input exceeds the byte limit` | UTF-8 input or disk file length exceeded `MaxInputBytes`. | Reject oversized payloads upstream or raise `MaxInputBytes`. |
+| `markdown.ErrOutputTooLarge` | `markdown: output exceeds the byte limit` | Cumulative AST expansion or rendered HTML exceeded `MaxOutputBytes` (default 10 MiB). | Reduce reference amplification, raise `MaxOutputBytes`, or set `markdown.Unlimited` for trusted large documents. |
 | `markdown.ErrDelimiterLimitExceeded` | `markdown: line exceeds the delimiter limit` | A physical source line exceeded `MaxDelimitersPerLine` potential delimiter bytes (`*`, `_`, `~`, `'`, `"`). | Raise `MaxDelimitersPerLine`, leave it `markdown.Unlimited`, or reject adversarial input. |
 | `markdown.ErrNestingLimitExceeded` | `markdown: exceeds the hard nesting limit` | AST depth exceeded `min(MaxParseDepth, 512)`, or custom `NodeRenderer` callbacks nested past 32 levels. | Reject deeply nested input, tune `MaxParseDepth`, or flatten custom renderer recursion. |
 | `markdown.ErrRender` | `markdown: rendering failed` | Missing `ExtensionCommonMarkCore`, invalid `Table.Wrap.Tag`, or custom renderer failure. | Include `ExtensionCommonMarkCore` and inspect the wrapped cause. |

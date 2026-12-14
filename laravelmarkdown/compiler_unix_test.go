@@ -296,3 +296,28 @@ func TestCompilerBypassesCacheForInvalidUTF8Config(t *testing.T) {
 		t.Fatalf("cache entries: %v, %v", entries, err)
 	}
 }
+
+func TestCompilerOutputBudgetAndCacheKey(t *testing.T) {
+	root := testRoot(t)
+	writeFile(t, filepath.Join(root, "page.md"), "x")
+	cache := filepath.Join(root, "cache")
+	cfg := markdown.DefaultConfig()
+	cfg.MaxOutputBytes = 9
+	converter, err := markdown.NewConverter(markdown.NewEnvironment(cfg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	limited := laravelmarkdown.NewCommonMarkCompiler(converter, []string{root}, cache)
+	defaults := laravelmarkdown.NewCommonMarkCompiler(nil, []string{root}, cache)
+	name := cachePath(t, limited, "page.md")
+	if name == cachePath(t, defaults, "page.md") {
+		t.Fatal("output limit did not change the cache key")
+	}
+	if html, err := limited.Compile("page.md"); err != nil || html != "<p>x</p>\n" {
+		t.Fatalf("compile at output limit: %q, %v", html, err)
+	}
+	writeFile(t, name, "0123456789")
+	if _, err := limited.Compile("page.md"); !errors.Is(err, markdown.ErrOutputTooLarge) {
+		t.Fatalf("oversized cached HTML: %v", err)
+	}
+}

@@ -137,7 +137,7 @@ func TestMarkdownEnvSettings(t *testing.T) {
 		"MARKDOWN_ALLOW_UNSAFE_LINKS": "yes", "MARKDOWN_MAX_NESTING_LEVEL": "unlimited",
 		"MARKDOWN_MAX_DELIMITERS_PER_LINE": "12", "MARKDOWN_MAX_PARSE_DEPTH": "42",
 		"MARKDOWN_MAX_INPUT_BYTES": "256", "MARKDOWN_EXTENSIONS": "commonmark-core, strikethrough",
-		"MARKDOWN_COMPILED_DIR": "rendered",
+		"MARKDOWN_COMPILED_DIR": "rendered", "MARKDOWN_MAX_OUTPUT_BYTES": "512",
 	}
 	ctx := bootMarkdown(t, laravel.Options{
 		Env: config.NewEnv(env), Packages: []laravel.Package{laravelmarkdown.New()},
@@ -145,11 +145,11 @@ func TestMarkdownEnvSettings(t *testing.T) {
 	cfg := laravelmarkdown.ConfigFrom(ctx)
 	if cfg.Views || cfg.HTMLInput != markdown.HTMLAllow || !cfg.AllowUnsafeLinks ||
 		cfg.MaxNestingLevel != markdown.Unlimited || cfg.MaxDelimitersPerLine != 12 ||
-		cfg.MaxParseDepth != 42 || cfg.MaxInputBytes != 256 || cfg.CompiledDirectory != "rendered" ||
+		cfg.MaxParseDepth != 42 || cfg.MaxInputBytes != 256 || cfg.MaxOutputBytes != 512 || cfg.CompiledDirectory != "rendered" ||
 		!reflect.DeepEqual(cfg.Config.Extensions, []markdown.Extension{markdown.ExtensionCommonMarkCore, markdown.ExtensionStrikethrough}) {
 		t.Fatalf("unexpected environment config: %v", cfg)
 	}
-	if cfg.GoString() != cfg.String() || cfg.LogValue().String() != cfg.String() {
+	if cfg.GoString() != cfg.String() || cfg.LogValue().String() != cfg.String() || !strings.Contains(cfg.String(), "MaxOutputBytes:512") {
 		t.Fatal("configuration log representations disagree")
 	}
 }
@@ -158,7 +158,7 @@ func TestMarkdownEnvFailsClosed(t *testing.T) {
 	for name, bad := range map[string]string{
 		"MARKDOWN_VIEWS": "maybe", "MARKDOWN_HTML_INPUT": "raw", "MARKDOWN_ALLOW_UNSAFE_LINKS": "sure",
 		"MARKDOWN_MAX_NESTING_LEVEL": "-1", "MARKDOWN_MAX_DELIMITERS_PER_LINE": "1.5",
-		"MARKDOWN_MAX_PARSE_DEPTH": "0", "MARKDOWN_MAX_INPUT_BYTES": "-1",
+		"MARKDOWN_MAX_PARSE_DEPTH": "0", "MARKDOWN_MAX_INPUT_BYTES": "-1", "MARKDOWN_MAX_OUTPUT_BYTES": "0",
 		"MARKDOWN_EXTENSIONS": "table, unknown", "MARKDOWN_COMPILED_DIR": "../elsewhere",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -197,4 +197,14 @@ func TestFacadeMissingRegistration(t *testing.T) {
 		}
 	}()
 	laravelmarkdown.From(unregistered)
+}
+
+func TestMarkdownEnvUnlimitedOutput(t *testing.T) {
+	ctx := bootMarkdown(t, laravel.Options{
+		Env:      config.NewEnv(map[string]string{"APP_BASE_PATH": t.TempDir(), "MARKDOWN_MAX_OUTPUT_BYTES": "unlimited"}),
+		Packages: []laravel.Package{laravelmarkdown.New()},
+	})
+	if cfg := laravelmarkdown.ConfigFrom(ctx); cfg.MaxOutputBytes != markdown.Unlimited {
+		t.Fatalf("unexpected output budget: %d", cfg.MaxOutputBytes)
+	}
 }

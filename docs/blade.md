@@ -88,7 +88,7 @@ laravel.Options{
 
 Passing `nil` to `blademarkdown.LaravelOptions(nil)` resolves the application's registered `*markdown.Converter` (including `MARKDOWN_*` settings and custom extensions). In a route handler, return `blademarkdown.View(r.Context(), "article.md.blade.html", data)` or call `blademarkdown.RenderFromContext(r.Context(), "article.md.blade.html", data)`.
 
-When `MARKDOWN_VIEWS=false`, `laravelmarkdown` keeps `From`, `Convert`, `DirectiveFrom`, and `CompilerFrom` registered, while `blademarkdown.LaravelOptions`, `RenderFromContext`, and `View` return `markdown.ErrConfig`.
+When `MARKDOWN_VIEWS=false`, `laravelmarkdown` keeps `From`, `Convert`, `DirectiveFrom`, and `CompilerFrom` registered. `blademarkdown.LaravelOptions` returns a registration option whose runtime directive and helper fail with `markdown.ErrConfig`, `RenderFromContext` returns `markdown.ErrConfig`, and `View` returns a failed `*web.Response` wrapping `markdown.ErrConfig`.
 
 ## Next steps
 

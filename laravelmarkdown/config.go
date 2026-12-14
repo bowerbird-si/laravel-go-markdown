@@ -59,9 +59,9 @@ func (c Config) clone() Config {
 
 // String describes the active safety settings and resource limits for logging.
 func (c Config) String() string {
-	return fmt.Sprintf("laravelmarkdown.Config{Views:%t, HTMLInput:%s, AllowUnsafeLinks:%t, MaxNestingLevel:%d, MaxDelimitersPerLine:%d, MaxParseDepth:%d, MaxInputBytes:%d, ViewRoots:%d, Extensions:%d}",
+	return fmt.Sprintf("laravelmarkdown.Config{Views:%t, HTMLInput:%s, AllowUnsafeLinks:%t, MaxNestingLevel:%d, MaxDelimitersPerLine:%d, MaxParseDepth:%d, MaxInputBytes:%d, MaxOutputBytes:%d, ViewRoots:%d, Extensions:%d}",
 		c.Views, c.HTMLInput, c.AllowUnsafeLinks, c.MaxNestingLevel, c.MaxDelimitersPerLine,
-		c.MaxParseDepth, c.MaxInputBytes, len(c.ViewRoots), len(c.Extensions))
+		c.MaxParseDepth, c.MaxInputBytes, c.MaxOutputBytes, len(c.ViewRoots), len(c.Extensions))
 }
 
 // GoString returns the same diagnostic representation as String.
@@ -78,6 +78,12 @@ func (c *Config) readFrom(env *config.Env) {
 	c.MaxDelimitersPerLine = env.Value("MARKDOWN_MAX_DELIMITERS_PER_LINE", c.MaxDelimitersPerLine, parseBudget)
 	c.MaxParseDepth = env.Value("MARKDOWN_MAX_PARSE_DEPTH", c.MaxParseDepth, parseDepth)
 	c.MaxInputBytes = env.Value("MARKDOWN_MAX_INPUT_BYTES", c.MaxInputBytes, parseNonnegative)
+	c.MaxOutputBytes = env.Value("MARKDOWN_MAX_OUTPUT_BYTES", c.MaxOutputBytes, func(raw string) (int, error) {
+		if strings.EqualFold(raw, "unlimited") {
+			return markdown.Unlimited, nil
+		}
+		return parseDepth(raw)
+	})
 	c.Config.Extensions = env.Value("MARKDOWN_EXTENSIONS", c.Config.Extensions, parseExtensions)
 	c.CompiledDirectory = env.Value("MARKDOWN_COMPILED_DIR", c.CompiledDirectory, func(raw string) (string, error) {
 		if invalidPath(raw) {

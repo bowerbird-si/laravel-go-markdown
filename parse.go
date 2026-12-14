@@ -31,10 +31,14 @@ func newParser(env *Environment) parser.Parser {
 	}
 	inlines := parser.DefaultInlineParsers()
 	inlines[len(inlines)-1].Value = emphasisPolicy{cfg.CommonMark}
+	paragraphs := parser.DefaultParagraphTransformers()
+	if env.HasExtension(ExtensionFootnote) && cfg.MaxNestingLevel != Unlimited {
+		paragraphs[0].Value = footnoteReferencePolicy{cfg.MaxNestingLevel}
+	}
 	p := parser.NewParser(
 		parser.WithBlockParsers(blocks...),
 		parser.WithInlineParsers(inlines...),
-		parser.WithParagraphTransformers(parser.DefaultParagraphTransformers()...),
+		parser.WithParagraphTransformers(paragraphs...),
 	)
 	markdown := goldmark.New(goldmark.WithParser(p))
 	for _, item := range []struct {
@@ -52,10 +56,10 @@ func newParser(env *Environment) parser.Parser {
 		}
 	}
 	if env.HasExtension(ExtensionTable) {
-		p.AddOptions(parser.WithParagraphTransformers(util.Prioritized(boundedTable{cfg.Table.MaxAutocompletedCells}, 200)),
+		p.AddOptions(parser.WithParagraphTransformers(util.Prioritized(boundedTable{cfg.Table.MaxAutocompletedCells, cfg.MaxNestingLevel}, 200)),
 			parser.WithASTTransformers(
 				util.Prioritized(checkGoldmarkDepth{limit}, -1),
-				util.Prioritized(extension.NewTableASTTransformer(), 0),
+				util.Prioritized(tableCodePipes{}, 0),
 			))
 	}
 	if env.HasExtension(ExtensionTaskList) {
@@ -64,13 +68,14 @@ func newParser(env *Environment) parser.Parser {
 	if env.HasExtension(ExtensionFootnote) {
 		p.AddOptions(
 			parser.WithBlockParsers(util.Prioritized(blockPolicy{
-				BlockParser: extension.NewFootnoteBlockParser(), priority: footnotePriority, hard: limit, soft: Unlimited,
+				BlockParser: footnoteDefinitionParser{extension.NewFootnoteBlockParser()},
+				priority:    footnotePriority, hard: limit, soft: cfg.MaxNestingLevel,
 			}, footnotePriority)),
-			parser.WithInlineParsers(util.Prioritized(extension.NewFootnoteParser(), 101)),
-			parser.WithASTTransformers(util.Prioritized(extension.NewFootnoteASTTransformer(), 999)),
+			parser.WithInlineParsers(util.Prioritized(namedFootnoteParser{}, 101)),
+			parser.WithASTTransformers(util.Prioritized(footnoteOrder{}, 999)),
 		)
 		if cfg.Footnote.EnableInlineFootnotes {
-			p.AddOptions(parser.WithInlineParsers(util.Prioritized(inlineFootnoteParser{}, 102)))
+			p.AddOptions(parser.WithInlineParsers(util.Prioritized(inlineFootnoteParser{cfg.MaxOutputBytes}, 102)))
 		}
 	}
 	return p
@@ -104,17 +109,21 @@ func (c *Converter) parse(input string) (document *Document, err error) {
 	}
 	defer func() {
 		if reason := recover(); reason != nil {
-			if _, ok := reason.(parseDepthExceeded); !ok {
+			switch reason.(type) {
+			case parseDepthExceeded:
+				err = &Error{Kind: ErrNestingLimitExceeded}
+			case outputLimitExceeded:
+				err = &Error{Kind: ErrOutputTooLarge}
+			default:
 				panic(reason)
 			}
-			err = &Error{Kind: ErrNestingLimitExceeded}
 		}
 	}()
 	source := []byte(normalizeNewlines(input))
 	pc := parser.NewContext()
 	root := c.parser.Parse(text.NewReader(source), parser.WithContext(pc))
 	indent, _ := pc.Get(flattenedIndentKey).(map[int]int)
-	return snapshot(root, source, min(cfg.MaxParseDepth, hardParseDepth), indent)
+	return snapshot(root, source, min(cfg.MaxParseDepth, hardParseDepth), cfg.MaxOutputBytes, indent)
 }
 
 var flattenedIndentKey = parser.NewContextKey()
@@ -154,11 +163,16 @@ func (b blockPolicy) Trigger() []byte {
 	return triggers
 }
 
-func (b blockPolicy) Open(parent ast.Node, reader text.Reader, pc parser.Context) (ast.Node, parser.State) {
+func blockDepth(parent ast.Node) int {
 	depth := 0
 	for ancestor := parent; ancestor != nil && ancestor.Kind() != ast.KindDocument; ancestor = ancestor.Parent() {
 		depth++
 	}
+	return depth
+}
+
+func (b blockPolicy) Open(parent ast.Node, reader text.Reader, pc parser.Context) (ast.Node, parser.State) {
+	depth := blockDepth(parent)
 	line, segment := reader.PeekLine()
 	offset := pc.BlockOffset()
 	if depth >= b.soft {
@@ -187,7 +201,7 @@ func (b blockPolicy) Open(parent ast.Node, reader text.Reader, pc parser.Context
 				indent[segment.Start+offset-segment.Padding] = pc.BlockIndent()
 			}
 			return nil, parser.NoChildren
-		case setextPriority, thematicBreakPriority, indentedCodePriority, atxHeadingPriority, fencedCodePriority, htmlBlockPriority:
+		case setextPriority, thematicBreakPriority, indentedCodePriority, atxHeadingPriority, fencedCodePriority, htmlBlockPriority, footnotePriority:
 			return nil, parser.NoChildren
 		case listItemPriority: // A newly opened list can still receive its first item.
 			if parent.HasChildren() {
