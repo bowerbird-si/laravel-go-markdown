@@ -1,11 +1,20 @@
 # Changelog
 
-All notable changes to this package. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow the package standards'
-versioning rules: while the version is `0.x`, a minor release may break, a patch never does.
+All notable changes to this project will be documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the kit's
+versioning rules: while the version is `0.x`, a minor release may break, a patch release will not.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-14
+
 ### Added
 
-- The package scaffold.
+- Framework-free `markdown` core package (`github.com/bowerbird-si/laravel-go-markdown`) built on Goldmark (MIT), passing all 652 CommonMark 0.31.2 spec examples and tested against 70 synced PHP 8.4 fixtures from `graham-campbell/markdown` v16.1.0 (`league/commonmark` 2.10.11).
+- Safe HTML defaults: strips raw HTML (`HTMLStrip`) and blocks unsafe URL schemes (`AllowUnsafeLinks: false`), including schemes obfuscated with raw, HTML entity-decoded, or percent-encoded ASCII controls.
+- Full `Config`, `Environment`, `Converter`, `RenderedContent`, owned read-only `Document` / `Node` AST snapshot, priority-ordered `NodeRenderer` hooks, `HTMLElement`, thread-safe Unicode `SlugNormalizer`, `CommonMarkDirective` indentation helper, and built-in extensions (`CommonMarkCore`, `Table`, `Strikethrough`, `TaskList`, `Autolink`, `DisallowedRawHTML`, `SmartPunct`, `GithubFlavoredMarkdown`, `Footnote`, `HeadingPermalink`).
+- Resource bounds: `MaxInputBytes`, `MaxOutputBytes` (10 MiB default enforced independently during AST expansion and HTML rendering), `MaxParseDepth` (default 256, hard ceiling 512), `MaxNestingLevel`, `MaxDelimitersPerLine`, `Table.MaxAutocompletedCells`, indexed escaped-pipe and named-footnote passes, and custom renderer recursion cap (32).
+- `laravelmarkdown` adapter for Laravel for Go (`go.laravel.com` v0.3.0) with `MARKDOWN_*` environment configuration, facade helpers, Go `html/template` `markdown` function, and confined Unix `CommonMarkCompiler` with atomic hash-named HTML caching.
+- Optional `blademarkdown` adapter for Goblade (`github.com/bowerbird-si/goblade` v0.8.0) adding `@markdown ... @endmarkdown` blocks, `{{ markdown(text) }}`, and `.md.blade.html` / `.md.blade.php` compound views.
+- User documentation suite (`docs/`), threat model (`design/threat-model.md`), and Go fuzz targets (`FuzzConvert`, `FuzzDirectiveAdjust`, `FuzzUnsafeLink`).
