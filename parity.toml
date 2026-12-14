@@ -17,7 +17,7 @@ source = "github.com/bowerbird-si/laravel-rust-markdown@eb5cb30099d1707dff9533e8
 path = "testdata/conformance"
 
 [parity]
-level = "partial"
+level = "full"
 verified = 2026-12-14
 
 # The ability rows come from the owner: `scripts/kit parity sync` adds them as planned rows. Set each
@@ -186,6 +186,7 @@ status = "covered"
 core = false
 tests = [
   "testdata/conformance/cases/extensions.json#smart-punct",
+  "laravelmarkdown/laravelmarkdown_test.go::TestFacadeOverridesAndApplicationExtensions",
 ]
 
 [[ability]]
@@ -215,61 +216,114 @@ tests = [
   "testdata/conformance/cases/extensions.json#bookstack",
   "contracts_test.go::TestPrioritiesInterleaveWithCoreAndRawHTMLFilter",
   "contracts_test.go::TestCustomRendererRecursion",
+  "laravelmarkdown/laravelmarkdown_test.go::TestFacadeOverridesAndApplicationExtensions",
 ]
 
 [[ability]]
 id = "facade.application"
 upstream = "Markdown facade resolves the application's configured converter"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "laravelmarkdown/laravelmarkdown_test.go::TestFacadeOverridesAndApplicationExtensions",
+  "laravelmarkdown/laravelmarkdown_test.go::TestFacadeMissingRegistration",
+]
 
 [[ability]]
 id = "directive.block"
 upstream = "CommonMarkDirective and @markdown ... @endmarkdown block directive with indentation adjustment"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "testdata/conformance/cases/directive.json#dir",
+  "testdata/conformance/cases/directive.json#bad",
+  "testdata/conformance/cases/directive.json#qux",
+  "testdata/conformance/cases/directive.json#cr-only",
+  "testdata/conformance/cases/directive.json#mixed-newline",
+  "testdata/conformance/cases/directive.json#tab-prefix",
+  "testdata/conformance/cases/directive.json#trim-not-form-feed",
+  "testdata/conformance/cases/directive.json#cr-no-indent",
+  "contracts_test.go::TestAdjustPreservesBailoutEndingsAndPHPTrim",
+  "blademarkdown/blademarkdown_test.go::TestDirectiveIndentationAndInlineHelper",
+]
 
 [[ability]]
 id = "directive.deferred-parent"
 upstream = "Bare @parent inside the Markdown block"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Goblade v0.8.0 stores deferred @parent offsets separately from block text, so rewriting a @markdown ... @endmarkdown body drops @parent; place @parent outside the Markdown block to inherit the parent section."
+tests = [
+  "blademarkdown/blademarkdown_test.go::TestDirectiveDeferredParentBehavior",
+]
 
 [[ability]]
 id = "directive.inline"
 upstream = "@markdown($expr) inline Blade directive"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Goblade v0.8.0 stores inline and block directives in a single namespace keyed by name, so one name cannot be both block and inline; use {{ markdown(expr) }} for inline expressions and @markdown ... @endmarkdown for blocks."
+tests = [
+  "blademarkdown/blademarkdown_test.go::TestDirectiveIndentationAndInlineHelper",
+  "blademarkdown/blademarkdown_test.go::TestBladeSafeDefaults",
+]
 
 [[ability]]
 id = "views.markdown-compiler"
 upstream = "CommonMarkCompiler compiles and caches .md views with mtime invalidation and remains injectable when views=false"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "testdata/conformance/cases/views.json#plain-md",
+  "laravelmarkdown/compiler_test.go::TestCompilePlainMarkdownFixture",
+  "laravelmarkdown/compiler_unix_test.go::TestCompilerCacheAndInvalidation",
+  "laravelmarkdown/compiler_unix_test.go::TestCompilerRefusesPathAndSymlinkEscape",
+  "laravelmarkdown/compiler_unix_test.go::TestCompilerRefusesSymlinkedRootsAndCacheAncestors",
+  "laravelmarkdown/laravelmarkdown_test.go::TestViewsDisabledKeepsAllBindings",
+]
 
 [[ability]]
 id = "views.blade-markdown-engine"
 upstream = "BladeCommonMarkEngine resolves and evaluates .md.blade.* templates before Markdown conversion"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "testdata/conformance/cases/views.json#blade-md",
+  "blademarkdown/blademarkdown_test.go::TestBladeMarkdownViewsFixturesAndPHPDivergence",
+  "blademarkdown/blademarkdown_test.go::TestLaravelAndGobladeUseApplicationMarkdown",
+  "blademarkdown/loader_unix_test.go::TestBladeDiskLoaderAndPlainViews",
+]
 
 [[ability]]
 id = "views.php-markdown-engine"
 upstream = "PhpCommonMarkEngine evaluates .md.php templates before Markdown conversion"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Laravel for Go does not execute PHP template files; .md, .md.blade.html, and .md.blade.php views are supported natively."
+tests = [
+  "testdata/conformance/cases/views.json#php-md",
+  "blademarkdown/blademarkdown_test.go::TestBladeMarkdownViewsFixturesAndPHPDivergence",
+]
 
 [[ability]]
 id = "service-provider"
 upstream = "MarkdownServiceProvider merges defaults, registers services unconditionally, and enables view integration when views=true"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "laravelmarkdown/laravelmarkdown_test.go::TestPackageDefaultsAndHTMLTemplateFunction",
+  "laravelmarkdown/laravelmarkdown_test.go::TestViewsDisabledKeepsAllBindings",
+  "laravelmarkdown/laravelmarkdown_test.go::TestMarkdownEnvSettings",
+  "laravelmarkdown/laravelmarkdown_test.go::TestMarkdownEnvFailsClosed",
+  "blademarkdown/blademarkdown_test.go::TestLaravelBladeViewsDisabled",
+]
 
 [[ability]]
 id = "service-provider.publish-lumen"
 upstream = "Artisan config publishing and Lumen application configure() hook"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Laravel for Go loads configuration through MARKDOWN_* environment variables and laravelmarkdown.New callbacks; there is no PHP Artisan vendor:publish or Lumen integration."
 
 [[ability]]
 id = "config.obfuscated-unsafe-links"

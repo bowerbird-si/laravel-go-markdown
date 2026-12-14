@@ -1,4 +1,4 @@
-# Markdown core threat model
+# Markdown threat model
 
 The root package converts Markdown strings to HTML using Goldmark. It does not evaluate templates, access the filesystem or fetch URLs. The security boundary covers Markdown supplied to the converter and to the directive indentation helper. Configuration and renderer callbacks belong to the application and are trusted.
 
@@ -22,6 +22,16 @@ The root package converts Markdown strings to HTML using Goldmark. It does not e
 - Goldmark's block grammar determines continuation, indentation, and precedence. The soft nesting limit suppresses new block openings when possible, and Goldmark handles the remaining text using its normal continuation rules. Additional list markers are supported for ASCII punctuation. Unicode list markers and a disabled emphasis mode's more complex mixed delimiter runs are outside the verified PHP fixture coverage.
 - Named footnotes use Goldmark's definition and reference parser. Go supplies the League-style container, IDs, and backlinks. The inline note parser consumes a balanced single-line body and preserves its formatting markers as literal text, as in the synchronized PHP fixture.
 
-## Future view and compiler boundary
+## Plain Markdown views and compiled HTML
 
-A view adapter would add trusted template execution and file I/O. It must keep untrusted Markdown out of Blade source evaluation, preserve deferred layout placeholders through directive handling, and confine source and cache paths to the configured roots. A compiler should reject symlink escapes, publish cache files atomically, and account for renderer configuration and slug scope when caching HTML. These controls belong to the adapter because the core accepts strings and returns HTML.
+- `laravelmarkdown.CommonMarkCompiler` accepts only `.md` sources. It rejects parent traversal before cleaning paths and requires absolute source paths to fall under a configured view root. The root package has no framework dependency, and the Laravel adapter has no Goblade dependency.
+- On Unix, the disk adapters open each directory component with `O_DIRECTORY|O_NOFOLLOW` starting at the filesystem root. Each subsequent open or directory creation uses the pinned parent descriptor. This rejects symlinks in view roots, nested source paths, cache paths, and their ancestors. The adapters open source and cache entries with `O_NOFOLLOW|O_NONBLOCK` and check for regular files before reading. This prevents FIFO reads from waiting for a writer. Disk access fails closed on other platforms. The `fs.FS` entry points check the path components and are intended for trusted, stable filesystems such as `embed.FS`. Use the disk entry points for mutable disk trees.
+- The compiler validates UTF-8 and reads at most `MaxInputBytes + 1` bytes when a limit is configured. The same read limit applies to cached HTML. HTML that expands beyond that limit is returned directly and omitted from the cache. With a zero limit, reads are unbounded.
+- The cache key includes the package version, canonical converter configuration, source path, source content, and mtime. The compiler hashes each field separately before combining it with the others. Custom node renderers, environment-scoped slug uniqueness, and configuration that cannot be encoded as valid UTF-8 bypass the disk cache. Cache misses use an exclusive temporary file created inside the pinned cache directory, close it before atomically renaming it into place, and remove temporary files on failure.
+- The application controls the source roots, mount points, and cache directory. It must keep the cache directory writable only by trusted principals, since a regular cache file is treated as trusted HTML. The path checks reject symlinks. Administrators control the provenance of hard links and bind mounts within the configured tree.
+
+## Goblade views and directives
+
+- The application supplies trusted Blade template source. The compound view engine evaluates a `.md.blade.html` or `.md.blade.php` view with the application's Goblade engine, then converts the resulting Markdown. The `.md.blade.php` suffix selects a Goblade template. Plain `.md.php` is rejected. The supplied compound disk loader uses the same no-follow directory walk and a 4 MiB source cap. Other loaders configured for layouts, includes, or components have their own trust boundaries.
+- Untrusted strings passed to `{{ markdown(userInput) }}` go directly to the configured Markdown converter and are never evaluated as Blade source. The default converter strips raw HTML and suppresses unsafe links before the helper marks output as trusted HTML. The block directive renders its trusted Blade body first and charges Goblade's work budget for the rendered bytes before converting them.
+- Goblade v0.8.0 stores deferred `@parent` offsets outside the block's text. A Markdown block rewrites the text and drops those offsets. Put `@parent` outside the Markdown block to inherit the parent section.

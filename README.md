@@ -1,7 +1,7 @@
 # laravel-go-markdown
 
 <!-- kit:badges -->
-[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-go-markdown/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-go-markdown/actions/workflows/ci.yml) [![status: pre-release](https://img.shields.io/badge/status-pre--release-orange?style=flat)](#status-and-licence) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](https://github.com/bowerbird-si/laravel-go-markdown/blob/main/docs/index.md) [![PHP parity: partial](https://img.shields.io/badge/parity-partial%20%C2%B7%2070%20fixtures-yellow?style=flat&logo=php)](#php-parity) [![Go 1.27](https://img.shields.io/badge/Go-1.27-blue?style=flat&logo=go)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-go-markdown/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-go-markdown/actions/workflows/ci.yml) [![status: pre-release](https://img.shields.io/badge/status-pre--release-orange?style=flat)](#status-and-licence) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](https://github.com/bowerbird-si/laravel-go-markdown/blob/main/docs/index.md) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%2070%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![Go 1.27](https://img.shields.io/badge/Go-1.27-blue?style=flat&logo=go)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
 <!-- /kit:badges -->
 
 Go port of [`graham-campbell/markdown`](https://github.com/GrahamCampbell/Laravel-Markdown): CommonMark Markdown rendering with optional Goblade integration for Laravel for Go. Community package, not affiliated with Laravel.
@@ -48,7 +48,7 @@ Follows [graham-campbell/markdown](https://github.com/GrahamCampbell/Laravel-Mar
 
 | Parity level | Abilities | Covered | Diverged | Planned | PHP fixtures | Last verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| partial | 26 | 14 | 3 | 9 | 70 | 2026-12-14 |
+| full | 26 | 19 | 7 | 0 | 70 | 2026-12-14 |
 
 Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/laravel-go-markdown/blob/main/parity.toml), with the tests that cover it or the reason it differs.
 <!-- /kit:parity -->
@@ -58,6 +58,8 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 - Unsafe links are disabled by default (`AllowUnsafeLinks: false`) alongside raw HTML stripping (`HTMLStrip`). Set `AllowUnsafeLinks: true` to match PHP's permissive default.
 - With unsafe links disabled, Go also blocks obfuscated schemes obscured by encoded leading spaces or embedded ASCII control characters.
 - A finite `MaxDelimitersPerLine` budget rejects over-budget source lines with `ErrDelimiterLimitExceeded` before parsing instead of leaving surplus delimiters literal.
+- In Goblade templates, use `{{ markdown(text) }}` for inline expressions and `@markdown ... @endmarkdown` for blocks. Place `@parent` outside `@markdown ... @endmarkdown` to inherit a parent section.
+- Laravel for Go does not execute `.md.php` templates or provide PHP Artisan config publishing and Lumen integration; `.md`, `.md.blade.html`, and `.md.blade.php` views are supported natively.
 
 ## Installation and configuration
 
@@ -68,17 +70,18 @@ See the [guide](https://github.com/bowerbird-si/laravel-go-markdown/blob/main/do
 <!-- kit:compatibility -->
 | Module | Framework | Lowest supported | Latest tested | Go |
 | --- | --- | --- | --- | --- |
-| `github.com/bowerbird-si/laravel-go-markdown` | none | — | — | 1.27 |
+| `github.com/bowerbird-si/laravel-go-markdown` | `go.laravel.com` v0.3.0 | v0.3.0 | v0.3.0 | 1.27 |
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-18 tests · 70 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
+42 tests · 70 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->
 ## Related packages
 
 - [`laravel-rust-markdown`](https://github.com/bowerbird-si/laravel-rust-markdown): the Rust version of this package.
+- [`goblade`](https://github.com/bowerbird-si/goblade) ([docs](https://oss.bowerbird.si/goblade/)): render Blade templates and Markdown directives.
 <!-- /kit:related -->
 
 ## Contributing
