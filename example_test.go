@@ -6,8 +6,14 @@ import (
 	"github.com/bowerbird-si/laravel-go-markdown"
 )
 
-// The quick start: the README shows this example, and CI runs it.
 func Example() {
-	fmt.Println(markdown.Version != "")
-	// Output: true
+	result, err := markdown.ConvertDefault("# CommonMark\n\nHello, *Markdown*.")
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Print(result)
+	// Output:
+	// <h1>CommonMark</h1>
+	// <p>Hello, <em>Markdown</em>.</p>
 }

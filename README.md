@@ -26,10 +26,16 @@ import (
 	"github.com/bowerbird-si/laravel-go-markdown"
 )
 
-// The quick start: the README shows this example, and CI runs it.
 func Example() {
-	fmt.Println(markdown.Version != "")
-	// Output: true
+	result, err := markdown.ConvertDefault("# CommonMark\n\nHello, *Markdown*.")
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Print(result)
+	// Output:
+	// <h1>CommonMark</h1>
+	// <p>Hello, <em>Markdown</em>.</p>
 }
 ```
 
@@ -42,14 +48,16 @@ Follows [graham-campbell/markdown](https://github.com/GrahamCampbell/Laravel-Mar
 
 | Parity level | Abilities | Covered | Diverged | Planned | PHP fixtures | Last verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| partial | 26 | 0 | 0 | 26 | 70 | 2026-12-14 |
+| partial | 26 | 14 | 3 | 9 | 70 | 2026-12-14 |
 
 Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/laravel-go-markdown/blob/main/parity.toml), with the tests that cover it or the reason it differs.
 <!-- /kit:parity -->
 
 ## Differences from PHP
 
-None yet. Every deliberate difference is listed here, with its reason.
+- Unsafe links are disabled by default (`AllowUnsafeLinks: false`) alongside raw HTML stripping (`HTMLStrip`). Set `AllowUnsafeLinks: true` to match PHP's permissive default.
+- With unsafe links disabled, Go also blocks obfuscated schemes obscured by encoded leading spaces or embedded ASCII control characters.
+- A finite `MaxDelimitersPerLine` budget rejects over-budget source lines with `ErrDelimiterLimitExceeded` before parsing instead of leaving surplus delimiters literal.
 
 ## Installation and configuration
 
@@ -64,10 +72,13 @@ See the [guide](https://github.com/bowerbird-si/laravel-go-markdown/blob/main/do
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-2 tests · 70 PHP fixtures (counted by `kit readme`)
+18 tests · 70 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->
+## Related packages
+
+- [`laravel-rust-markdown`](https://github.com/bowerbird-si/laravel-rust-markdown): the Rust version of this package.
 <!-- /kit:related -->
 
 ## Contributing
