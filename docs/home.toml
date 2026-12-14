@@ -1,0 +1,83 @@
+# The package's home page on oss.bowerbird.si (read at a pinned commit). The docs overview is
+# docs/index.md. Keep claims in step with the README.
+
+tagline = "Go port of graham-campbell/markdown: CommonMark rendering with optional Goblade integration."
+lead = "CommonMark 0.31.2 rendering on Goldmark (MIT), checked against 70 PHP 8.4 fixtures from graham-campbell/markdown 16.1.0 and league/commonmark 2.10.11. Raw HTML and unsafe links are disabled by default, with a framework-free core, a Laravel for Go adapter, and an optional Goblade adapter."
+install = "go get github.com/bowerbird-si/laravel-go-markdown"
+
+[[feature]]
+title = "Safe HTML defaults"
+text = "Strips raw HTML (HTMLStrip) and blocks javascript:, vbscript:, file:, non-raster data:, and control-obfuscated URLs by default."
+
+[[feature]]
+title = "CommonMark 0.31.2 and PHP parity"
+text = "Built on Goldmark (MIT), passing all 652 CommonMark 0.31.2 spec examples and tested against 70 synced PHP 8.4 fixtures."
+
+[[feature]]
+title = "Framework-free core package"
+text = "Import github.com/bowerbird-si/laravel-go-markdown directly in any Go service or CLI with Goldmark as its only dependency."
+
+[[feature]]
+title = "Laravel for Go adapter"
+text = "laravelmarkdown registers MARKDOWN_* env config, facade helpers, html/template markdown(), and a confined .md compiler without importing Goblade."
+
+[[feature]]
+title = "Optional Goblade integration"
+text = "blademarkdown adds @markdown ... @endmarkdown blocks, {{ markdown(text) }}, and .md.blade.html / .md.blade.php views on Goblade v0.8.0."
+
+[[feature]]
+title = "Extensions and custom renderers"
+text = "Enable GFM, task lists, footnotes, smart punctuation, or heading permalinks, and attach priority-ordered NodeRenderer hooks."
+
+[[example]]
+title = "Convert CommonMark with safe defaults"
+text = "Render a Markdown string with the framework-free root package."
+lang = "go"
+code = '''
+result, err := markdown.ConvertDefault("# CommonMark\n\nHello, *Markdown*.")
+if err != nil {
+	return err
+}
+fmt.Print(result)
+'''
+
+[[example]]
+title = "Register in Laravel for Go"
+text = "Install laravelmarkdown.New() and call laravelmarkdown.Convert from a route."
+lang = "go"
+code = '''
+opts := laravel.Options{
+	Packages: []laravel.Package{
+		laravelmarkdown.New(func(cfg *laravelmarkdown.Config) {
+			cfg.MaxInputBytes = 128 * 1024
+		}),
+	},
+	Routes: laravel.Routes{
+		Web: func(route *routing.Router, _ *config.Config) {
+			route.Get("/help", func(r *web.Request) *web.Response {
+				doc, err := laravelmarkdown.Convert(r.Context(), "# Help")
+				if err != nil {
+					return web.Fail(err)
+				}
+				return web.HTML(doc.Content())
+			})
+		},
+	},
+}
+'''
+
+[[example]]
+title = "Use Markdown inside Goblade views"
+text = "Install blademarkdown.Options on a Goblade engine for inline helpers and indented blocks."
+lang = "blade"
+code = '''
+<article>
+    {{ markdown(summary) }}
+
+    @markdown
+        ## Terms
+
+        Read the **whole document**.
+    @endmarkdown
+</article>
+'''

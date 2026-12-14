@@ -63,7 +63,7 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 
 ## Installation and configuration
 
-See the [guide](https://github.com/bowerbird-si/laravel-go-markdown/blob/main/docs/index.md).
+See the [guide](docs/index.md) for installing, configuring `MARKDOWN_*` environment variables, compiling `.md` views, and wiring the optional Goblade adapter (`blademarkdown`). Raw HTML is stripped (`HTMLStrip`) and unsafe links are blocked (`AllowUnsafeLinks: false`) by default; use a dedicated HTML sanitizer if you enable `HTMLAllow` on untrusted input.
 
 ## Compatibility
 
@@ -74,7 +74,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-go-markdown/blob/main/do
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-42 tests · 70 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
+45 tests · 70 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->
@@ -93,7 +93,7 @@ sure, open an issue first.
 
 ## Credits
 
-Based on [graham-campbell/markdown](https://github.com/GrahamCampbell/Laravel-Markdown). Its licence notice is in [NOTICE](NOTICE).
+Based on [graham-campbell/markdown](https://github.com/GrahamCampbell/Laravel-Markdown) and built on [Goldmark](https://github.com/yuin/goldmark) (MIT). Licence notices are in [NOTICE](NOTICE).
 
 ## Status and licence
 
