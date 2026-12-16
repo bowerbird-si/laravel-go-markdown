@@ -18,7 +18,7 @@ The root package converts Markdown strings to HTML using Goldmark. It does not e
 
 ## PHP parity and parser behavior
 
-- `unsafe-default` blocks the URL under Go defaults. Explicitly enabling unsafe links reproduces the PHP fixture. `unsafe-entity` and `unsafe-controls` reject the obfuscated schemes accepted by the PHP fixtures.
+- `unsafe-default` blocks the URL under Go defaults (explicitly enabling `AllowUnsafeLinks: true` allows it). `unsafe-entity` and `unsafe-controls` reject obfuscated unsafe URL schemes.
 - `delimiter-budget-exceeded` reports a typed error before parsing. The PHP fixture partially interprets delimiters after encountering the budget.
 - Goldmark's block grammar determines continuation, indentation, and precedence. The soft nesting limit suppresses new block openings when possible, and Goldmark handles the remaining text using its normal continuation rules. Additional list markers are supported for ASCII punctuation. Unicode list markers and a disabled emphasis mode's more complex mixed delimiter runs are outside the verified PHP fixture coverage.
 - Named footnotes use Goldmark's definition and reference parser with indexed map lookup and reference-order assembly. Go supplies the League-style container, IDs, and backlinks. The inline note parser supports single-line and multi-line bodies, keeps escaped closing brackets (`\]`) as literal text until the next unescaped `]`, and preserves inline formatting markers as literal text.

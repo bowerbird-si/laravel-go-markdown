@@ -7,6 +7,12 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-16
+
+### Changed
+
+- Reworded unsafe-link notes in `parity.toml`, `README.md`, and `design/threat-model.md` to describe Go behaviour neutrally.
+
 ## [0.1.0] - 2026-12-14
 
 ### Added

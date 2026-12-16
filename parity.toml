@@ -72,7 +72,7 @@ id = "config.allow-unsafe-links"
 upstream = "allow_unsafe_links omits href on unsafe links and sets src=\"\" on unsafe images when false"
 status = "diverged"
 core = true
-reason = "Unsafe links are disabled by default (AllowUnsafeLinks: false) for safe HTML output; opt in with AllowUnsafeLinks: true to match PHP's permissive default."
+reason = "Unsafe links are disabled by default; set AllowUnsafeLinks: true to allow them."
 tests = [
   "testdata/conformance/cases/html.json#unsafe-default",
   "testdata/conformance/cases/html.json#unsafe-link",
@@ -346,7 +346,7 @@ id = "config.obfuscated-unsafe-links"
 upstream = "Unsafe scheme filtering on links and images with encoded leading spaces or control characters"
 status = "diverged"
 core = false
-reason = "Go blocks obfuscated unsafe URL schemes that League leaves percent-encoded, including leading spaces and embedded ASCII controls."
+reason = "Blocks unsafe URL schemes, including ones with encoded leading spaces or embedded ASCII controls."
 tests = [
   "testdata/conformance/cases/html.json#unsafe-entity",
   "testdata/conformance/cases/html.json#unsafe-controls",

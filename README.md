@@ -55,7 +55,7 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 
 ## Differences from PHP
 
-- Unsafe links are disabled by default (`AllowUnsafeLinks: false`) alongside raw HTML stripping (`HTMLStrip`). Set `AllowUnsafeLinks: true` to match PHP's permissive default.
+- Unsafe links are disabled by default (`AllowUnsafeLinks: false`) alongside raw HTML stripping (`HTMLStrip`). Set `AllowUnsafeLinks: true` to allow them.
 - With unsafe links disabled, Go also blocks obfuscated schemes obscured by encoded leading spaces or embedded ASCII control characters.
 - A finite `MaxDelimitersPerLine` budget rejects over-budget source lines with `ErrDelimiterLimitExceeded` before parsing instead of leaving surplus delimiters literal.
 - Custom unordered list markers accept ASCII punctuation (not alphanumeric runes), and disabled emphasis on longer mixed runs (such as `***x***` with `EnableEm: false`) stays literal rather than splitting into `*<strong>x</strong>*`.
