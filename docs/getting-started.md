@@ -43,7 +43,7 @@ Raw HTML is stripped (`markdown.HTMLStrip`) and unsafe URL schemes are blocked (
 
 ## Register in Laravel for Go
 
-Import `laravelmarkdown` (which requires `go.laravel.com` v0.3.0 and does not depend on Goblade) and add `laravelmarkdown.New()` to `laravel.Options.Packages`:
+Import `laravelmarkdown` (which requires `go.laravel.com` v0.4.0 and does not depend on Goblade) and add `laravelmarkdown.New()` to `laravel.Options.Packages`:
 
 ```go
 package main

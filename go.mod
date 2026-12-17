@@ -7,7 +7,7 @@ toolchain go1.27.5
 require (
 	github.com/bowerbird-si/goblade v0.8.0
 	github.com/yuin/goldmark v1.7.17
-	go.laravel.com v0.3.0
+	go.laravel.com v0.4.0
 	golang.org/x/sys v0.50.0
 )
 

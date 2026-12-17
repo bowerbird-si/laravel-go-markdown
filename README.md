@@ -62,7 +62,7 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 - Soft nesting (`MaxNestingLevel`) suppresses block starts including pipe tables and footnote definitions at the configured depth; suppressed `[^id]: ...` lines stay paragraph text instead of being consumed silently.
 - Table autocompletion charges header and body deficits before allocating missing cells; padded headers at non-zero budgets and zero-cell pipe rows (`||`) follow Goldmark's table parser rather than PHP's paragraph fallback or empty-cell rendering.
 - Anonymous inline footnotes (`^[...]`) keep escaped closing brackets (`\]`) as literal text and balance nested `[...]` brackets; League closes at the first `]`.
-- `go.laravel.com` v0.3.0 has no custom-suffix view-engine hook on `view.Render`. Plain `.md` views render through `laravelmarkdown.CommonMarkCompiler` or `blademarkdown.View` instead of `view.Render`.
+- `go.laravel.com` v0.4.0 has no custom-suffix view-engine hook on `view.Render`. Plain `.md` views render through `laravelmarkdown.CommonMarkCompiler` or `blademarkdown.View` instead of `view.Render`.
 - In Goblade templates, use `{{ markdown(text) }}` for inline expressions and `@markdown ... @endmarkdown` for blocks. Place `@parent` outside `@markdown ... @endmarkdown` to inherit a parent section.
 - Laravel for Go does not execute `.md.php` templates or provide PHP Artisan config publishing and Lumen integration; `.md`, `.md.blade.html`, and `.md.blade.php` views are supported natively.
 
@@ -75,7 +75,7 @@ See the [guide](docs/index.md) for installing, configuring `MARKDOWN_*` environm
 <!-- kit:compatibility -->
 | Module | Framework | Lowest supported | Latest tested | Go |
 | --- | --- | --- | --- | --- |
-| `github.com/bowerbird-si/laravel-go-markdown` | `go.laravel.com` v0.3.0 | v0.3.0 | v0.3.0 | 1.27 |
+| `github.com/bowerbird-si/laravel-go-markdown` | `go.laravel.com` v0.4.0 | v0.4.0 | v0.4.0 | 1.27 |
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
