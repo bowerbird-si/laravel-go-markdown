@@ -6,11 +6,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/parser"
-	"github.com/yuin/goldmark/text"
-	"github.com/yuin/goldmark/util"
 )
 
 func TestDepthAndInputLimits(t *testing.T) {
@@ -333,32 +328,42 @@ func TestTableAutocompletionDeficits(t *testing.T) {
 	assertHTML(t, c, input, header+"\n<tbody>\n<tr>\n<td></td>\n<td></td>\n</tr>\n<tr>\n<td>later</td>\n<td>row</td>\n</tr>\n</tbody>\n</table>\n")
 }
 
-type observeTablePipes func([]escapedPipeCell)
-
-func (observe observeTablePipes) Transform(_ *ast.Document, _ text.Reader, pc parser.Context) {
-	cells, _ := pc.Get(escapedPipeCellsKey).([]escapedPipeCell)
-	observe(cells)
-}
-
 func TestTableEscapedPipeLinearWork(t *testing.T) {
 	const rows = 1000
 	c := configured(t, NewDefaultEnvironment())
-	c.parser.AddOptions(parser.WithASTTransformers(util.Prioritized(observeTablePipes(func(cells []escapedPipeCell) {
-		if len(cells) != rows {
-			t.Fatalf("got %d indexed cells, want %d", len(cells), rows)
-		}
-		// Each code-span lookup searches only this cell's two pipe offsets.
-		for _, cell := range cells {
-			if len(cell.positions) != 2 || cell.positions[0] >= cell.positions[1] {
-				t.Fatalf("unexpected cell positions: %v", cell.positions)
-			}
-		}
-	}), -1)))
 	assertHTML(t, c,
 		"| a | b |\n| - | - |\n"+strings.Repeat("| `x\\|y` `z\\|w` | second |\n", rows),
 		"<table>\n<thead>\n<tr>\n<th>a</th>\n<th>b</th>\n</tr>\n</thead>\n<tbody>\n"+
 			strings.Repeat("<tr>\n<td><code>x|y</code> <code>z|w</code></td>\n<td>second</td>\n</tr>\n", rows)+
 			"</tbody>\n</table>\n")
+}
+
+func TestTableTrailingEscapedPipe(t *testing.T) {
+	c := configured(t, NewDefaultEnvironment())
+	assertHTML(t, c,
+		"| a | b |\n| - | - |\n| one | two\\|",
+		"<table>\n<thead>\n<tr>\n<th>a</th>\n<th>b</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>one</td>\n<td>two|</td>\n</tr>\n</tbody>\n</table>\n")
+	// Pinned league/commonmark removes one backslash immediately before any pipe
+	// during table splitting before inline parsing, so \\| renders as |, \\\| as \|,
+	// and a\\|b stays in one cell as a|b.
+	assertHTML(t, c,
+		"| a | b |\n| - | - |\n| one | two\\\\|",
+		"<table>\n<thead>\n<tr>\n<th>a</th>\n<th>b</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>one</td>\n<td>two|</td>\n</tr>\n</tbody>\n</table>\n")
+	assertHTML(t, c,
+		"| a | b |\n| - | - |\n| one | two\\\\\\|",
+		"<table>\n<thead>\n<tr>\n<th>a</th>\n<th>b</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>one</td>\n<td>two\\|</td>\n</tr>\n</tbody>\n</table>\n")
+	assertHTML(t, c,
+		"| a | b |\n| - | - |\n| a\\\\|b | c |",
+		"<table>\n<thead>\n<tr>\n<th>a</th>\n<th>b</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>a|b</td>\n<td>c</td>\n</tr>\n</tbody>\n</table>\n")
+	assertHTML(t, c,
+		"| a |\n| - |\n| `x\\|`",
+		"<table>\n<thead>\n<tr>\n<th>a</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><code>x|</code></td>\n</tr>\n</tbody>\n</table>\n")
+	assertHTML(t, c,
+		"| a |\n| - |\n| `x\\\\|`",
+		"<table>\n<thead>\n<tr>\n<th>a</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><code>x\\|</code></td>\n</tr>\n</tbody>\n</table>\n")
+	assertHTML(t, c,
+		"| a |\n| - |\n| [x](/a\\\\|b) |",
+		"<table>\n<thead>\n<tr>\n<th>a</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><a href=\"/a%7Cb\">x</a></td>\n</tr>\n</tbody>\n</table>\n")
 }
 
 func TestFootnoteLinearLookup(t *testing.T) {

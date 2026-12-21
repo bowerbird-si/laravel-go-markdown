@@ -59,7 +59,6 @@ func newParser(env *Environment) parser.Parser {
 		p.AddOptions(parser.WithParagraphTransformers(util.Prioritized(boundedTable{cfg.Table.MaxAutocompletedCells, cfg.MaxNestingLevel}, 200)),
 			parser.WithASTTransformers(
 				util.Prioritized(checkGoldmarkDepth{limit}, -1),
-				util.Prioritized(tableCodePipes{}, 0),
 			))
 	}
 	if env.HasExtension(ExtensionTaskList) {

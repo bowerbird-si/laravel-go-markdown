@@ -2,7 +2,6 @@ package markdown
 
 import (
 	"bytes"
-	"slices"
 	"strings"
 
 	"github.com/yuin/goldmark/ast"
@@ -40,14 +39,7 @@ func (c checkGoldmarkDepth) Transform(root *ast.Document, _ text.Reader, _ parse
 
 type boundedTable struct{ budget, nesting int }
 
-type escapedPipeCell struct {
-	cell      *extast.TableCell
-	positions []int
-}
-
-var escapedPipeCellsKey = parser.NewContextKey()
-
-func (t boundedTable) Transform(node *ast.Paragraph, reader text.Reader, pc parser.Context) {
+func (t boundedTable) Transform(node *ast.Paragraph, reader text.Reader, _ parser.Context) {
 	parent := node.Parent()
 	if blockDepth(parent) >= t.nesting {
 		return
@@ -67,14 +59,14 @@ func (t boundedTable) Transform(node *ast.Paragraph, reader text.Reader, pc pars
 		}
 		table := extast.NewTable()
 		table.Alignments = alignments
-		table.AppendChild(table, extast.NewTableHeader(buildTableRow(header, alignments, source, pc)))
+		table.AppendChild(table, extast.NewTableHeader(buildTableRow(header, alignments, source)))
 		for j := i + 1; j < lines.Len(); j++ {
 			segments := tableRowSegments(lines.At(j), source, width, false)
 			remaining -= width - len(segments)
 			if remaining < 0 {
 				break
 			}
-			table.AppendChild(table, buildTableRow(segments, alignments, source, pc))
+			table.AppendChild(table, buildTableRow(segments, alignments, source))
 		}
 		parent.InsertAfter(parent, node, table)
 		lines.SetSliced(0, i-1)
@@ -144,13 +136,13 @@ func tableRowSegments(segment text.Segment, source []byte, maxCells int, header 
 	if line[0] == '|' {
 		pos++
 	}
-	if line[limit-1] == '|' {
+	if limit > pos && line[limit-1] == '|' && (limit-1 == pos || line[limit-2] != '\\') {
 		limit--
 	}
 	var cells []text.Segment
 	for pos < limit && len(cells) < maxCells {
 		end := pos
-		for end < limit && (line[end] != '|' || end > 0 && line[end-1] == '\\') {
+		for end < limit && (line[end] != '|' || (end > pos && line[end-1] == '\\')) {
 			end++
 		}
 		cell := text.NewSegment(segment.Start+pos, segment.Start+end)
@@ -166,75 +158,33 @@ func tableRowSegments(segment text.Segment, source []byte, maxCells int, header 
 	return cells
 }
 
-func buildTableRow(segments []text.Segment, alignments []extast.Alignment, source []byte, pc parser.Context) *extast.TableRow {
+func buildTableRow(segments []text.Segment, alignments []extast.Alignment, source []byte) *extast.TableRow {
 	row := extast.NewTableRow(alignments)
 	for i, alignment := range alignments {
 		cell := extast.NewTableCell()
 		cell.Alignment = alignment
 		if i < len(segments) {
-			segment := segments[i]
-			cell.Lines().Append(segment)
-			if positions := escapedPipePositions(segment, source); len(positions) > 0 {
-				cells, _ := pc.Get(escapedPipeCellsKey).([]escapedPipeCell)
-				pc.Set(escapedPipeCellsKey, append(cells, escapedPipeCell{cell, positions}))
-			}
+			cell.Lines().Append(stripEscapedPipesInPlace(segments[i], source))
 		}
 		row.AppendChild(row, cell)
 	}
 	return row
 }
 
-func escapedPipePositions(segment text.Segment, source []byte) []int {
+// stripEscapedPipesInPlace removes the backslash immediately preceding each '|'
+// inside a committed, disjoint cell slice of the per-parse source buffer before
+// Goldmark runs inline parsing, matching league/commonmark's TableParser::split.
+func stripEscapedPipesInPlace(segment text.Segment, source []byte) text.Segment {
 	line := source[segment.Start:segment.Stop]
-	start := bytes.IndexByte(line, '`')
-	if start < 0 {
-		return nil
-	}
-	var positions []int
-	for i := start + 1; i < len(line); i++ {
-		if line[i] == '|' && line[i-1] == '\\' {
-			positions = append(positions, segment.Start+i-1)
+	w := 0
+	for r := 0; r < len(line); r++ {
+		if line[r] == '\\' && r+1 < len(line) && line[r+1] == '|' {
+			continue
 		}
+		line[w] = line[r]
+		w++
 	}
-	return positions
-}
-
-type tableCodePipes struct{}
-
-func (tableCodePipes) Transform(_ *ast.Document, _ text.Reader, pc parser.Context) {
-	cells, _ := pc.Get(escapedPipeCellsKey).([]escapedPipeCell)
-	pc.Set(escapedPipeCellsKey, nil)
-	for _, entry := range cells {
-		_ = ast.Walk(entry.cell, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
-			if !entering || node.Kind() != ast.KindCodeSpan {
-				return ast.WalkContinue, nil
-			}
-			for child := node.FirstChild(); child != nil; {
-				next := child.NextSibling()
-				if part, ok := child.(*ast.Text); ok {
-					unescapeTableCode(node, part, entry.positions)
-				}
-				child = next
-			}
-			return ast.WalkSkipChildren, nil
-		})
-	}
-}
-
-func unescapeTableCode(parent ast.Node, part *ast.Text, positions []int) {
-	segment := part.Segment
-	first, _ := slices.BinarySearch(positions, segment.Start)
-	if first == len(positions) || positions[first] >= segment.Stop {
-		return
-	}
-	for _, pos := range positions[first:] {
-		if pos >= segment.Stop {
-			break
-		}
-		parent.InsertBefore(parent, part, ast.NewRawTextSegment(segment.WithStop(pos)))
-		segment = segment.WithStart(pos + 1)
-	}
-	part.Segment = segment
+	return text.NewSegment(segment.Start, segment.Start+w)
 }
 
 type inlineFootnote struct {
