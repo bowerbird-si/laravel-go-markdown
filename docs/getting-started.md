@@ -43,7 +43,7 @@ Raw HTML is stripped (`markdown.HTMLStrip`) and unsafe URL schemes are blocked (
 
 ## Register in Laravel for Go
 
-Import `laravelmarkdown` (which requires `go.laravel.com` v0.4.0 and does not depend on Goblade) and add `laravelmarkdown.New()` to `laravel.Options.Packages`:
+Import `laravelmarkdown` (which requires `go.laravel.com` v0.7.0 and does not depend on Goblade) and add `laravelmarkdown.New()` to `laravel.Options.Packages`:
 
 ```go
 package main
@@ -96,7 +96,7 @@ Direct Go module dependencies:
 
 The root `markdown` package imports only `github.com/yuin/goldmark` and the Go standard library. When `laravelmarkdown` or `blademarkdown` are compiled, `go.laravel.com` and `goblade` bring in 31 transitive modules under permissive licences:
 
-- **MIT:** `github.com/bowerbird-si/laravel-go-format`, `github.com/cenkalti/backoff/v5`, `github.com/cespare/xxhash/v2`, `github.com/dlclark/regexp2`, `github.com/gabriel-vasile/mimetype`, `github.com/gertd/go-pluralize`, `github.com/joho/godotenv`, `github.com/rs/cors`, `go.uber.org/atomic`.
+- **MIT:** `github.com/bowerbird-si/laravel-go-format`, `github.com/cenkalti/backoff/v5`, `github.com/cespare/xxhash/v2`, `github.com/dlclark/regexp2`, `github.com/gabriel-vasile/mimetype`, `github.com/joho/godotenv`, `github.com/rs/cors`, `github.com/skip2/go-qrcode`, `go.uber.org/atomic`.
 - **BSD-2-Clause:** `github.com/redis/go-redis/v9`.
 - **BSD-3-Clause:** `github.com/google/uuid`, `github.com/grpc-ecosystem/grpc-gateway/v2`, `golang.org/x/crypto`, `golang.org/x/net`, `golang.org/x/term`, `golang.org/x/text`, `google.golang.org/protobuf`.
 - **Apache-2.0:** `github.com/go-logr/logr`, `github.com/go-logr/stdr`, `go.opentelemetry.io/auto/sdk`, `go.opentelemetry.io/otel` (plus `exporters/otlp/otlptrace`, `exporters/otlp/otlptrace/otlptracehttp`, `log`, `metric`, `sdk`, `trace`), `go.opentelemetry.io/proto/otlp`, `google.golang.org/genproto/googleapis/api`, `google.golang.org/genproto/googleapis/rpc`, `google.golang.org/grpc`.

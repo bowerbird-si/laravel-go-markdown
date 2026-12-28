@@ -23,7 +23,7 @@ text = "laravelmarkdown registers MARKDOWN_* env config, facade helpers, html/te
 
 [[feature]]
 title = "Optional Goblade integration"
-text = "blademarkdown adds @markdown ... @endmarkdown blocks, {{ markdown(text) }}, and .md.blade.html / .md.blade.php views on Goblade v0.8.0."
+text = "blademarkdown adds @markdown ... @endmarkdown blocks, {{ markdown(text) }}, and .md.blade.html / .md.blade.php views on Goblade v0.10.0."
 
 [[feature]]
 title = "Extensions and custom renderers"

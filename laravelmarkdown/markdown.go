@@ -100,7 +100,7 @@ func From(ctx context.Context) *markdown.Converter { return serviceFrom(ctx).con
 // Lookup resolves the Markdown facade, returning ErrConfig when the application
 // context or package is missing.
 func Lookup(ctx context.Context) (converter *markdown.Converter, err error) {
-	// Laravel v0.3.0 exposes service lookup through ServicesOf, which panics
+	// Laravel v0.7.0 exposes service lookup through ServicesOf, which panics
 	// when either the application scope or requested service is absent.
 	defer func() {
 		if recover() != nil {
